@@ -146,7 +146,11 @@ func (a *App) RemoveSavedConfig(path string) error {
 	if !strings.EqualFold(filepath.Ext(abs), ".cfg") {
 		return errors.New(a.uiText("refusing to remove a non-config file", "拒绝删除非配置文件"))
 	}
-	for _, storeDir := range []func() (string, error){guiConfigDir, sliverClientConfigDir} {
+	stores := []func() (string, error){
+		guiConfigDir,
+		sliverClientConfigDir,
+	}
+	for _, storeDir := range stores {
 		dir, err := storeDir()
 		if err != nil {
 			continue

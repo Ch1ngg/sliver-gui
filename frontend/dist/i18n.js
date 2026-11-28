@@ -757,9 +757,6 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^\[\+\] interacting with (?<host>.*)$/, translation: '[+] 正在与 {host} 交互' },
     { pattern: /^\[\+\] mTLS listener started on :(?<port>.*)$/, translation: '[+] mTLS 监听器已在 :{port} 上启动' },
 
-    // Generic GUI wrappers; backend text and any appended raw output are captured verbatim.
-    { pattern: /^\[error\] (?<error>[\s\S]*)$/, translation: '[错误] {error}' },
-    { pattern: /^\[ERROR\] (?<error>[\s\S]*)$/, translation: '[错误] {error}' },
   ]);
 
   addTranslations({
@@ -991,7 +988,26 @@ Pivot / 隧道（仅限会话）：
     'profile name is required': '配置名称不能为空',
     'a C2 URL is required': 'C2 URL 不能为空',
     'profile must have a "name"': '配置必须包含 "name" 字段',
+    'a SOCKS5 proxy is already running for this session': '此会话已在运行 SOCKS5 代理',
+    'no SOCKS5 proxy running for this session': '此会话没有正在运行的 SOCKS5 代理',
+    'task queued — will execute on next beacon check-in': '任务已排队，将在信标下次回连时执行',
+    'disconnected while waiting': '等待期间连接已断开',
+    'task still pending — beacon has not checked in yet. It will execute on the next check-in.': '任务仍在等待，信标尚未回连；将在下次回连时执行。',
+    'command queued - waiting for beacon check-in': '命令已排队，正在等待信标回连',
+    'package name is required': '软件包名称不能为空',
+    'session not found': '未找到会话',
   });
+
+  function appError(pattern, translateBody) {
+    const source = pattern.source.startsWith('^') ? pattern.source.slice(1) : pattern.source;
+    return {
+      pattern: new RegExp(`^(?<prefix>\\[(?:error|ERROR|!)\\] )?${source}`, pattern.flags),
+      translation: match => {
+        const prefix = match.groups.prefix === '[!] ' ? '[!] ' : match.groups.prefix ? '[错误] ' : '';
+        return prefix + translateBody(match);
+      },
+    };
+  }
 
   addPatterns([
     { pattern: /^⚙ (?<panel>Sessions|Beacons|Listeners|Generate|Builds|Profiles|Event Log|Loot|Operators)$/, translation: match => `⚙ ${translate(match.groups.panel)}` },
@@ -1011,6 +1027,8 @@ Pivot / 隧道（仅限会话）：
       return line.slice(0, 39) + (installed === 'yes' ? '是' : '否').padEnd(11) + line.slice(50);
     }).join('\n') },
     { pattern: /^\[\+\] restarted jobs (?<ids>.*)$/, translation: '[+] 已重启作业 {ids}' },
+    { pattern: /^(?=[\s\S]*(?:^|\n) *peer )(?<nodes>[\s\S]+)$/, translation: match => match.groups.nodes.replace(/(^|\n)( *)peer ([^\n]*)/g, '$1$2对等节点 $3') },
+    { pattern: /^ClientIP:         (?<clientIP>[^\n]*)\nClientPrivateKey: (?<clientPrivateKey>[^\n]*)\nClientPubKey:     (?<clientPubKey>[^\n]*)\nServerPubKey:     (?<serverPubKey>[\s\S]*)$/, translation: '客户端 IP：{clientIP}\n客户端私钥：{clientPrivateKey}\n客户端公钥：{clientPubKey}\n服务端公钥：{serverPubKey}' },
     { pattern: /^\[\+\] unique WG IP: (?<ip>.*)$/, translation: '[+] 唯一 WG IP：{ip}' },
     { pattern: /^\[\+\] shellcode saved to (?<path>.*)$/, translation: '[+] shellcode 已保存到 {path}' },
     { pattern: /^\[\+\] encoded shellcode saved to (?<path>.*)$/, translation: '[+] 编码后的 shellcode 已保存到 {path}' },
@@ -1075,6 +1093,67 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^a C2 URL is required \(select a listener or enter one\)$/, translation: 'C2 URL 不能为空（请选择监听器或手动输入）' },
     { pattern: /^a build named (?<name>.*?) already exists — delete it in the Builds panel or choose another name$/, translation: '同名构建 {name} 已存在 — 请在“构建”面板中删除，或选择其他名称' },
     { pattern: /^build name keeps colliding after several tries — the teamserver may derive the build name from the config; delete old builds in the Builds panel and retry: (?<error>[\s\S]*)$/, translation: '构建名称多次冲突，teamserver 可能根据配置生成名称；请在“构建”面板中删除旧构建后重试：{error}' },
+
+    // Application-owned binding errors. Optional console prefixes are handled
+    // here before the generic raw-error wrappers below.
+    appError(/^a SOCKS5 proxy is already running for this session$/, () => '此会话已在运行 SOCKS5 代理'),
+    appError(/^no SOCKS5 proxy running for this session$/, () => '此会话没有正在运行的 SOCKS5 代理'),
+    appError(/^listen on 127\.0\.0\.1:(?<port>\d+): (?<error>[\s\S]*)$/, match => `监听 127.0.0.1:${match.groups.port} 失败：${match.groups.error}`),
+    appError(/^no port forward on local port (?<port>\d+)$/, match => `本地端口 ${match.groups.port} 上没有端口转发`),
+    appError(/^task queued — will execute on next beacon check-in$/, () => '任务已排队，将在信标下次回连时执行'),
+    appError(/^disconnected while waiting$/, () => '等待期间连接已断开'),
+    appError(/^poll error: (?<error>[\s\S]*?) — task still queued$/, match => `轮询错误：${match.groups.error} — 任务仍在队列中`),
+    appError(/^task (?<state>failed|canceled)$/, match => `任务${match.groups.state === 'failed' ? '失败' : '已取消'}`),
+    appError(/^task still pending — beacon has not checked in yet\. It will execute on the next check-in\.$/, () => '任务仍在等待，信标尚未回连；将在下次回连时执行。'),
+    appError(/^command queued - waiting for beacon check-in$/, () => '命令已排队，正在等待信标回连'),
+
+    appError(/^package name is required$/, () => '软件包名称不能为空'),
+    appError(/^package '(?<name>.*)' not found in armory \(no releases\)$/, match => `在 armory 中未找到软件包 '${match.groups.name}'（没有发布版本）`),
+    appError(/^package '(?<name>.*)' is not installed$/, match => `软件包 '${match.groups.name}' 尚未安装`),
+    appError(/^create request: (?<error>[\s\S]*)$/, match => `创建请求失败：${match.groups.error}`),
+    appError(/^fetch armory index: (?<error>[\s\S]*)$/, match => `获取 armory 索引失败：${match.groups.error}`),
+    appError(/^armory index returned HTTP (?<status>\d+)$/, match => `armory 索引返回 HTTP ${match.groups.status}`),
+    appError(/^parse armory index: (?<error>[\s\S]*)$/, match => `解析 armory 索引失败：${match.groups.error}`),
+    appError(/^create release request: (?<error>[\s\S]*)$/, match => `创建发布版本请求失败：${match.groups.error}`),
+    appError(/^fetch release: (?<error>[\s\S]*)$/, match => `获取发布版本失败：${match.groups.error}`),
+    appError(/^GitHub API returned HTTP (?<status>\d+) for (?<name>.*)$/, match => `GitHub API 为 ${match.groups.name} 返回 HTTP ${match.groups.status}`),
+    appError(/^parse release: (?<error>[\s\S]*)$/, match => `解析发布版本失败：${match.groups.error}`),
+    appError(/^no compatible asset found for (?<goos>[^/]+)\/(?<goarch>\S+) in (?<name>\S+) release (?<release>.*)$/, match => `在软件包 ${match.groups.name} 的发布版本 ${match.groups.release} 中，没有适用于 ${match.groups.goos}/${match.groups.goarch} 的兼容资产`),
+    appError(/^create download request: (?<error>[\s\S]*)$/, match => `创建下载请求失败：${match.groups.error}`),
+    appError(/^download asset: (?<error>[\s\S]*)$/, match => `下载资产失败：${match.groups.error}`),
+    appError(/^asset download returned HTTP (?<status>\d+)$/, match => `资产下载返回 HTTP ${match.groups.status}`),
+    appError(/^create install dir: (?<error>[\s\S]*)$/, match => `创建安装目录失败：${match.groups.error}`),
+    appError(/^extract package: (?<error>[\s\S]*)$/, match => `解压软件包失败：${match.groups.error}`),
+    appError(/^gzip reader: (?<error>[\s\S]*)$/, match => `读取 gzip 失败：${match.groups.error}`),
+    appError(/^tar read: (?<error>[\s\S]*)$/, match => `读取 tar 失败：${match.groups.error}`),
+    appError(/^zip-slip detected: (?<path>[\s\S]*)$/, match => `检测到 zip-slip：${match.groups.path}`),
+    appError(/^mkdir parent (?<path>.*?): (?<error>[\s\S]*)$/, match => `创建父目录 ${match.groups.path} 失败：${match.groups.error}`),
+    appError(/^mkdir (?<path>.*?): (?<error>[\s\S]*)$/, match => `创建目录 ${match.groups.path} 失败：${match.groups.error}`),
+    appError(/^create (?<path>.*?): (?<error>[\s\S]*)$/, match => `创建 ${match.groups.path} 失败：${match.groups.error}`),
+    appError(/^write (?<path>.*?): (?<error>[\s\S]*)$/, match => `写入 ${match.groups.path} 失败：${match.groups.error}`),
+
+    appError(/^parse manifest: (?<error>[\s\S]*)$/, match => `解析扩展清单失败：${match.groups.error}`),
+    appError(/^read (?<path>.*?): (?<error>[\s\S]*)$/, match => `读取 ${match.groups.path} 失败：${match.groups.error}`),
+    appError(/^extension file is empty: (?<path>[\s\S]*)$/, match => `扩展文件为空：${match.groups.path}`),
+    appError(/^no extensions installed \((?<dir>[\s\S]*)\)$/, match => `尚未安装扩展（${match.groups.dir}）`),
+    appError(/^extension command (?<command>.*?) not found in (?<dir>[\s\S]*)$/, match => `在 ${match.groups.dir} 中未找到扩展命令 ${match.groups.command}`),
+    appError(/^missing required argument (?<name>.*?) \((?<type>[^)]*)\)$/, match => `缺少必需参数 ${match.groups.name}（${match.groups.type}）`),
+    appError(/^arg (?<name>.*?) must be an integer$/, match => `参数 ${match.groups.name} 必须是整数`),
+    appError(/^arg (?<name>.*?): read file (?<path>.*?): (?<error>[\s\S]*)$/, match => `参数 ${match.groups.name}：读取文件 ${match.groups.path} 失败：${match.groups.error}`),
+    appError(/^unsupported argument type (?<type>[\s\S]*)$/, match => `不支持的参数类型 ${match.groups.type}`),
+    appError(/^extension (?<name>.*?) has no binary for (?<goos>[^/]+)\/(?<goarch>[\s\S]*)$/, match => `扩展 ${match.groups.name} 没有适用于 ${match.groups.goos}/${match.groups.goarch} 的二进制文件`),
+    appError(/^register extension: (?<error>[\s\S]*)$/, match => `注册扩展失败：${match.groups.error}`),
+    appError(/^BOF (?<name>.*?) has no depends_on \(coff-loader\) in its manifest$/, match => `BOF ${match.groups.name} 的清单中没有 depends_on（coff-loader）`),
+    appError(/^load dependency (?<name>.*?): (?<error>[\s\S]*)$/, match => `加载依赖 ${match.groups.name} 失败：${match.groups.error}`),
+    appError(/^dependency (?<name>.*?) not installed \((?<path>[\s\S]*)\)$/, match => `依赖 ${match.groups.name} 尚未安装（${match.groups.path}）`),
+    appError(/^dependency (?<name>.*?) has no commands$/, match => `依赖 ${match.groups.name} 没有命令`),
+    appError(/^dependency (?<name>.*?) has no binary for (?<goos>[^/]+)\/(?<goarch>[\s\S]*)$/, match => `依赖 ${match.groups.name} 没有适用于 ${match.groups.goos}/${match.groups.goarch} 的二进制文件`),
+    appError(/^session not found$/, () => '未找到会话'),
+    appError(/^shell (?<id>[\s\S]*?) not found$/, match => `未找到 shell ${match.groups.id}`),
+
+    // Generic GUI wrappers last: unmatched backend/server text stays verbatim.
+    { pattern: /^\[error\] (?<error>[\s\S]*)$/, translation: '[错误] {error}' },
+    { pattern: /^\[ERROR\] (?<error>[\s\S]*)$/, translation: '[错误] {error}' },
   ]);
 
   function translate(text) {

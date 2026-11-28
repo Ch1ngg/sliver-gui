@@ -2497,11 +2497,11 @@ async function runServerCmd(raw) {
       case 'pivot-graph': case 'pivots': {
         const g = await App().GetPivotGraph(); if (!g.length) return appendServer('no pivots', 'info');
         const lines = []; const walk = (n, d) => { lines.push(`${'  '.repeat(d)}${n.hostname||n.name||('peer '+n.peerId)}`); (n.children||[]).forEach(c => walk(c, d+1)); };
-        g.forEach(n => walk(n, 0)); return appendServer(lines.join('\n'), 'out');
+        g.forEach(n => walk(n, 0)); return appendServer(lines.join('\n'), 'info');
       }
       case 'wg-client-config': {
         const c = await App().GenerateWGClientConfig();
-        return appendServer(`ClientIP:         ${c.clientIP}\nClientPrivateKey: ${c.clientPrivateKey}\nClientPubKey:     ${c.clientPubKey}\nServerPubKey:     ${c.serverPubKey}`, 'out');
+        return appendServer(`ClientIP:         ${c.clientIP}\nClientPrivateKey: ${c.clientPrivateKey}\nClientPubKey:     ${c.clientPubKey}\nServerPubKey:     ${c.serverPubKey}`, 'info');
       }
       case 'wg-unique-ip': { const ip = await App().GenerateUniqueWGIP(); return appendServer(`[+] unique WG IP: ${ip}`, 'info'); }
       case 'dll2shellcode': case 'srdi': {
