@@ -11,7 +11,10 @@
   <div class="connect-card">
     <div class="logo">SLIVER<span>GUI</span></div>
     <p class="subtitle">Connect via operator config</p>
-    <div id="saved-configs" class="saved-configs"></div>
+    <div id="saved-configs" class="saved-configs hidden">
+      <select id="saved-config-select" aria-label="Saved operator config"></select>
+      <button id="remove-config-btn" class="btn danger cfg-del" title="Remove selected config" aria-label="Remove selected config">✕</button>
+    </div>
     <button id="pick-config-btn" class="btn primary full">[+] Add operator .cfg</button>
     <input id="manual-cfg-path" placeholder="or paste path: /path/to/file.cfg" style="width:100%;margin-top:6px"/>
     <div id="config-path" class="config-path"></div>

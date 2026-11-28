@@ -134,54 +134,59 @@ function fmtDur(ns) { const n = Number(ns) || 0; return n > 1e6 ? `${Math.round(
 const LAST_CFG_KEY = 'sliver-gui:lastConfig';
 
 // selectConfig marks a config path as the one to connect with: fills the label,
-// enables the Connect button, and highlights the matching saved-config row.
+// enables the Connect button, and synchronizes the saved-config picker.
 function selectConfig(path) {
   selectedConfigPath = path;
   document.getElementById('config-path').textContent = path || '';
   document.getElementById('connect-btn').disabled = !path;
-  document.querySelectorAll('#saved-configs .cfg-row').forEach(el => {
-    el.classList.toggle('selected', el.dataset.path === path);
-  });
+  document.getElementById('saved-config-select').value = path || '';
 }
 
 // renderSavedConfigs pulls the discovered .cfg list from the backend
-// (~/.sliver-gui/configs + ~/.sliver-client/configs) so the operator can pick a
-// teamserver without re-selecting a file every launch (issue #4).
+// (~/.sliver-gui/configs + ~/.sliver-client/configs) into a compact picker.
 async function renderSavedConfigs() {
   const box = document.getElementById('saved-configs');
-  if (!box) return;
+  const picker = document.getElementById('saved-config-select');
+  if (!box || !picker) return;
   let list = [];
   try { list = await App().ListSavedConfigs(); } catch (e) { list = []; }
-  box.innerHTML = '';
-  if (!list || !list.length) { box.classList.add('hidden'); return; }
+  picker.innerHTML = '';
+  if (!list || !list.length) {
+    box.classList.add('hidden');
+    selectConfig(null);
+    return;
+  }
   box.classList.remove('hidden');
-  const last = localStorage.getItem(LAST_CFG_KEY);
   list.forEach(c => {
-    const row = document.createElement('div');
-    row.className = 'cfg-row';
-    row.dataset.path = c.path;
-    const meta = document.createElement('div'); meta.className = 'cfg-meta';
-    meta.innerHTML = `<span class="cfg-name">${c.operator || c.name || '(config)'}</span>` +
-                     `<span class="cfg-server">${c.teamserver || c.path}</span>`;
-    row.appendChild(meta);
-    // Remove control — only for app-managed configs (never the sliver-client dir).
-    if (c.managed) {
-      const del = document.createElement('button');
-      del.className = 'cfg-del'; del.textContent = '✕'; del.title = 'Remove from list';
-      del.addEventListener('click', async (ev) => {
-        ev.stopPropagation();
-        try { await App().RemoveSavedConfig(c.path); } catch (e) {}
-        if (selectedConfigPath === c.path) selectConfig(null);
-        renderSavedConfigs();
-      });
-      row.appendChild(del);
-    }
-    row.addEventListener('click', () => selectConfig(c.path));
-    row.addEventListener('dblclick', () => { selectConfig(c.path); document.getElementById('connect-btn').click(); });
-    box.appendChild(row);
-    if (c.path === last) selectConfig(c.path); // pre-select last used → one-click connect
+    const option = document.createElement('option');
+    option.value = c.path;
+    option.textContent = `${c.operator || c.name || '(config)'} — ${c.teamserver || c.path}`;
+    option.title = c.path;
+    picker.appendChild(option);
   });
+  let last = null;
+  try { last = localStorage.getItem(LAST_CFG_KEY); } catch (e) {}
+  const preferred = [selectedConfigPath, last].find(path => path && list.some(c => c.path === path));
+  selectConfig(preferred || list[0].path);
 }
+
+document.getElementById('saved-config-select').addEventListener('change', function() {
+  selectConfig(this.value);
+});
+document.getElementById('remove-config-btn').addEventListener('click', async () => {
+  const path = document.getElementById('saved-config-select').value;
+  if (!path) return;
+  try {
+    await App().RemoveSavedConfig(path);
+    if (selectedConfigPath === path) selectConfig(null);
+    try {
+      if (localStorage.getItem(LAST_CFG_KEY) === path) localStorage.removeItem(LAST_CFG_KEY);
+    } catch (e) {}
+    await renderSavedConfigs();
+  } catch (e) {
+    document.getElementById('connect-error').textContent = String(e);
+  }
+});
 
 document.getElementById('pick-config-btn').addEventListener('click', async () => {
   const path = await App().PickConfigFile().catch(() => null);

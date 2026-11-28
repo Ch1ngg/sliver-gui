@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"sliver-gui/internal/sliverclient"
@@ -25,7 +27,6 @@ type SavedConfig struct {
 	Path       string `json:"path"`       // absolute path on disk
 	Operator   string `json:"operator"`   // operator from the cfg
 	Teamserver string `json:"teamserver"` // lhost:lport
-	Managed    bool   `json:"managed"`    // true if in the app store (removable)
 }
 
 // guiConfigDir is the app-managed config store (~/.sliver-gui/configs).
@@ -54,7 +55,7 @@ func (a *App) ListSavedConfigs() []SavedConfig {
 	seen := map[string]bool{}
 	out := []SavedConfig{}
 
-	scan := func(dir string, managed bool) {
+	scan := func(dir string) {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			return // dir may not exist; that's fine
@@ -69,13 +70,12 @@ func (a *App) ListSavedConfigs() []SavedConfig {
 			}
 			seen[path] = true
 			sc := SavedConfig{
-				Path:    path,
-				Managed: managed,
-				Name:    strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())),
+				Path: path,
+				Name: strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())),
 			}
 			if cfg, err := sliverclient.LoadConfig(path); err == nil {
 				sc.Operator = cfg.Operator
-				sc.Teamserver = fmt.Sprintf("%s:%d", cfg.LHost, cfg.LPort)
+				sc.Teamserver = net.JoinHostPort(cfg.LHost, strconv.Itoa(cfg.LPort))
 				if cfg.Operator != "" {
 					sc.Name = cfg.Operator
 				}
@@ -85,10 +85,10 @@ func (a *App) ListSavedConfigs() []SavedConfig {
 	}
 
 	if dir, err := guiConfigDir(); err == nil {
-		scan(dir, true)
+		scan(dir)
 	}
 	if dir, err := sliverClientConfigDir(); err == nil {
-		scan(dir, false)
+		scan(dir)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
@@ -131,26 +131,29 @@ func (a *App) ImportConfig(srcPath string) (SavedConfig, error) {
 		Name:       name,
 		Path:       dst,
 		Operator:   cfg.Operator,
-		Teamserver: fmt.Sprintf("%s:%d", cfg.LHost, cfg.LPort),
-		Managed:    true,
+		Teamserver: net.JoinHostPort(cfg.LHost, strconv.Itoa(cfg.LPort)),
 	}, nil
 }
 
-// RemoveSavedConfig deletes a config from the app-managed store only. It refuses
-// to touch anything outside ~/.sliver-gui/configs (never the official client's
-// dir or arbitrary paths).
+// RemoveSavedConfig deletes a config from either known config store. It refuses
+// to touch arbitrary paths or files outside those directories.
 func (a *App) RemoveSavedConfig(path string) error {
-	dir, err := guiConfigDir()
-	if err != nil {
-		return err
-	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
 	}
-	rel, err := filepath.Rel(dir, abs)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") || strings.ContainsRune(rel, filepath.Separator) {
-		return fmt.Errorf("refusing to remove a config outside the app store")
+	if !strings.EqualFold(filepath.Ext(abs), ".cfg") {
+		return fmt.Errorf("refusing to remove a non-config file")
 	}
-	return os.Remove(abs)
+	for _, storeDir := range []func() (string, error) {guiConfigDir, sliverClientConfigDir} {
+		dir, err := storeDir()
+		if err != nil {
+			continue
+		}
+		rel, err := filepath.Rel(dir, abs)
+		if err == nil && rel != "." && !strings.HasPrefix(rel, "..") && !strings.ContainsRune(rel, filepath.Separator) {
+			return os.Remove(abs)
+		}
+	}
+	return fmt.Errorf("refusing to remove a config outside the known stores")
 }
