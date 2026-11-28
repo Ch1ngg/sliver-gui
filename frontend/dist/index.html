@@ -3,6 +3,13 @@
 <head><meta charset="UTF-8"/><title>Sliver GUI</title><link rel="stylesheet" href="./style.css"/></head>
 <body>
 
+<div class="language-switcher" data-no-i18n>
+  <select id="language-selector" aria-label="Language / 语言">
+    <option value="en">English</option>
+    <option value="zh-CN">中文</option>
+  </select>
+</div>
+
 <!-- Toast container -->
 <div id="toasts" class="toasts"></div>
 
@@ -169,6 +176,7 @@
   <div class="ctx-item danger" id="ctx-kill">Kill</div>
 </div>
 
+<script src="./i18n.js"></script>
 <script src="./main.js"></script>
 </body>
 </html>
