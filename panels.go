@@ -331,10 +331,10 @@ type KillChainState struct {
 }
 
 var (
-	stateMu        sync.Mutex
-	killChain      = KillChainState{}
-	iocList        []IOCEntry
-	iocCounter     int
+	stateMu         sync.Mutex
+	killChain       = KillChainState{}
+	iocList         []IOCEntry
+	iocCounter      int
 	engagementStart *time.Time
 )
 
@@ -533,43 +533,44 @@ func (a *App) GenerateCleanupScript() string {
 
 // GenerateReport creates a Markdown engagement report from audit log + IOCs + kill chain.
 func (a *App) GenerateReport() string {
+	lang := a.currentLanguage()
 	elapsed := a.GetEngagementElapsed()
 	h := elapsed / 3600
 	m := (elapsed % 3600) / 60
 	s := elapsed % 60
 
-	report := "# Engagement Report\n\n"
-	report += fmt.Sprintf("**Duration:** %02d:%02d:%02d\n\n", h, m, s)
-	report += fmt.Sprintf("**Generated:** %s\n\n", time.Now().Format(time.RFC3339))
+	report := localizedText(lang, "# Engagement Report", "# 行动报告") + "\n\n"
+	report += fmt.Sprintf("%s %02d:%02d:%02d\n\n", localizedText(lang, "**Duration:**", "**持续时间：**"), h, m, s)
+	report += fmt.Sprintf("%s %s\n\n", localizedText(lang, "**Generated:**", "**生成时间：**"), time.Now().Format(time.RFC3339))
 
 	// Kill Chain
-	report += "## Kill Chain Progress\n\n"
-	report += "| Stage | Status |\n|-------|--------|\n"
+	report += localizedText(lang, "## Kill Chain Progress", "## 攻击链进度") + "\n\n"
+	report += localizedText(lang, "| Stage | Status |", "| 阶段 | 状态 |") + "\n|-------|--------|\n"
 	stages := []struct {
 		name string
 		done bool
 	}{
-		{"Reconnaissance", killChain.Recon},
-		{"Initial Access", killChain.Access},
-		{"Privilege Escalation", killChain.PrivEsc},
-		{"Lateral Movement", killChain.Lateral},
-		{"Domain Admin", killChain.DomainAdmin},
-		{"Persistence", killChain.Persistence},
+		{localizedText(lang, "Reconnaissance", "侦察"), killChain.Recon},
+		{localizedText(lang, "Initial Access", "初始访问"), killChain.Access},
+		{localizedText(lang, "Privilege Escalation", "权限提升"), killChain.PrivEsc},
+		{localizedText(lang, "Lateral Movement", "横向移动"), killChain.Lateral},
+		{localizedText(lang, "Domain Admin", "域管理员"), killChain.DomainAdmin},
+		{localizedText(lang, "Persistence", "持久化"), killChain.Persistence},
 	}
 	for _, st := range stages {
-		status := "[----]"
+		status := localizedText(lang, "[----]", "[未完成]")
 		if st.done {
-			status = "[DONE]"
+			status = localizedText(lang, "[DONE]", "[完成]")
 		}
 		report += fmt.Sprintf("| %s | %s |\n", st.name, status)
 	}
 
 	// IOCs
-	report += "\n## Indicators of Compromise\n\n"
+	report += "\n" + localizedText(lang, "## Indicators of Compromise", "## 失陷指标") + "\n\n"
 	if len(iocList) == 0 {
-		report += "No IOCs tracked.\n"
+		report += localizedText(lang, "No IOCs tracked.", "暂无 IOC 记录。") + "\n"
 	} else {
-		report += "| Time | Host | Type | Path | Detail |\n|------|------|------|------|--------|\n"
+		report += localizedText(lang, "| Time | Host | Type | Path | Detail |", "| 时间 | 主机 | 类型 | 路径 | 详情 |") + "\n|------|------|------|------|--------|\n"
 		for _, ioc := range iocList {
 			report += fmt.Sprintf("| %s | %s | %s | `%s` | %s |\n",
 				ioc.Timestamp, ioc.Host, ioc.Type, ioc.Path, ioc.Detail)
@@ -577,20 +578,20 @@ func (a *App) GenerateReport() string {
 	}
 
 	// Audit trail (last 50 entries)
-	report += "\n## Operator Actions (Last 50)\n\n"
+	report += "\n" + localizedText(lang, "## Operator Actions (Last 50)", "## 操作员操作（最近 50 条）") + "\n\n"
 	entries, _ := a.RecentAudit(50)
 	if len(entries) > 0 {
-		report += "| Time | Action | Target | Detail |\n|------|--------|--------|--------|\n"
+		report += localizedText(lang, "| Time | Action | Target | Detail |", "| 时间 | 操作 | 目标 | 详情 |") + "\n|------|--------|--------|--------|\n"
 		for _, e := range entries {
 			report += fmt.Sprintf("| %s | %s | %s | %s |\n",
 				e.Time, e.Action, e.Target, e.Detail)
 		}
 	} else {
-		report += "No audit entries.\n"
+		report += localizedText(lang, "No audit entries.", "暂无审计记录。") + "\n"
 	}
 
 	// Cleanup script
-	report += "\n## Cleanup Script\n\n```bash\n"
+	report += "\n" + localizedText(lang, "## Cleanup Script", "## 清理脚本") + "\n\n```bash\n"
 	report += a.GenerateCleanupScript()
 	report += "\n```\n"
 

@@ -31,6 +31,9 @@ type App struct {
 	client      *sliverclient.Client
 	eventCancel context.CancelFunc
 
+	languageMu sync.RWMutex
+	language   string
+
 	// Advanced tunneling state (SOCKS5 + port forwarding).
 	// Guarded by advMu, NOT mu, so we never deadlock with requireClient().
 	advMu    sync.Mutex
@@ -47,10 +50,69 @@ func NewApp() *App {
 		portfwds: map[string][]*portfwdHandle{},
 		shells:   map[string]*shellHandle{},
 		audit:    newAuditLogger(),
+		language: "en",
 	}
 }
 
-func (a *App) startup(ctx context.Context)  { a.ctx = ctx }
+// SetLanguage updates the single backend UI-language preference used by native
+// dialogs, application-owned errors and generated reports.
+func (a *App) SetLanguage(lang string) error {
+	if lang != "en" && lang != "zh-CN" {
+		return fmt.Errorf("unsupported language %q", lang)
+	}
+	a.languageMu.Lock()
+	a.language = lang
+	a.languageMu.Unlock()
+	return nil
+}
+
+func (a *App) currentLanguage() string {
+	a.languageMu.RLock()
+	lang := a.language
+	a.languageMu.RUnlock()
+	if lang == "" {
+		return "en"
+	}
+	return lang
+}
+
+func localizedText(lang, en, zhCN string) string {
+	if lang == "zh-CN" {
+		return zhCN
+	}
+	return en
+}
+
+func (a *App) uiText(en, zhCN string) string {
+	return localizedText(a.currentLanguage(), en, zhCN)
+}
+
+var dialogTranslations = map[string]string{
+	"Select Sliver operator config (.cfg)":    "选择 Sliver 操作员配置（.cfg）",
+	"Sliver Config (*.cfg)":                   "Sliver 配置（*.cfg）",
+	"Save process dump":                       "保存进程转储",
+	"Save downloaded file":                    "保存下载的文件",
+	"Select file to upload":                   "选择要上传的文件",
+	"Save regenerated implant":                "保存重新生成的植入体",
+	"Save loot":                               "保存战利品",
+	"Select shellcode (.bin)":                 "选择 shellcode（.bin）",
+	"Select reflective DLL":                   "选择反射加载 DLL",
+	"Select .NET assembly (.exe)":             "选择 .NET 程序集（.exe）",
+	"Select DLL / shared library to sideload": "选择要侧加载的 DLL / 共享库",
+	"Save registry hive":                      "保存注册表 Hive",
+	"Save shellcode":                          "保存 shellcode",
+	"Save encoded shellcode":                  "保存编码后的 shellcode",
+}
+
+func (a *App) dialogText(en string) string {
+	zhCN := dialogTranslations[en]
+	if zhCN == "" {
+		return en
+	}
+	return a.uiText(en, zhCN)
+}
+
+func (a *App) startup(ctx context.Context) { a.ctx = ctx }
 func (a *App) shutdown(ctx context.Context) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -94,8 +156,8 @@ func (a *App) safeSaveFileDialog(opts runtime.SaveDialogOptions) (res string, er
 
 func (a *App) PickConfigFile() (string, error) {
 	return a.safeOpenFileDialog(runtime.OpenDialogOptions{
-		Title:   "Select Sliver operator config (.cfg)",
-		Filters: []runtime.FileFilter{{DisplayName: "Sliver Config (*.cfg)", Pattern: "*.cfg"}},
+		Title:   a.dialogText("Select Sliver operator config (.cfg)"),
+		Filters: []runtime.FileFilter{{DisplayName: a.dialogText("Sliver Config (*.cfg)"), Pattern: "*.cfg"}},
 	})
 }
 
@@ -898,7 +960,7 @@ func (a *App) ProcessDump(sessionID string, pid int32) TransferResult {
 	}
 	savePath, err := a.safeSaveFileDialog(runtime.SaveDialogOptions{
 		DefaultFilename: fmt.Sprintf("procdump_%d.dmp", pid),
-		Title:           "Save process dump",
+		Title:           a.dialogText("Save process dump"),
 	})
 	if err != nil || savePath == "" {
 		return TransferResult{Error: "save cancelled"}
@@ -948,7 +1010,7 @@ func (a *App) DownloadFile(sessionID, remotePath string) TransferResult {
 	}
 	savePath, err := a.safeSaveFileDialog(runtime.SaveDialogOptions{
 		DefaultFilename: filepath.Base(remotePath),
-		Title:           "Save downloaded file",
+		Title:           a.dialogText("Save downloaded file"),
 	})
 	if err != nil || savePath == "" {
 		return TransferResult{Error: "save cancelled"}
@@ -979,7 +1041,7 @@ func (a *App) UploadFile(sessionID, remotePath string) TransferResult {
 		return TransferResult{Error: err.Error()}
 	}
 	localPath, err := a.safeOpenFileDialog(runtime.OpenDialogOptions{
-		Title: "Select file to upload",
+		Title: a.dialogText("Select file to upload"),
 	})
 	if err != nil || localPath == "" {
 		return TransferResult{Error: "upload cancelled"}
@@ -1369,7 +1431,7 @@ func (a *App) RegenerateBuild(name string) TransferResult {
 	}
 	savePath, err := a.safeSaveFileDialog(runtime.SaveDialogOptions{
 		DefaultFilename: defaultName,
-		Title:           "Save regenerated implant",
+		Title:           a.dialogText("Save regenerated implant"),
 	})
 	if err != nil || savePath == "" {
 		return TransferResult{Error: "save cancelled"}
@@ -1734,7 +1796,7 @@ func (a *App) DownloadLoot(lootID string) TransferResult {
 	}
 	savePath, err := a.safeSaveFileDialog(runtime.SaveDialogOptions{
 		DefaultFilename: resp.File.Name,
-		Title:           "Save loot",
+		Title:           a.dialogText("Save loot"),
 	})
 	if err != nil || savePath == "" {
 		return TransferResult{Error: "save cancelled"}
@@ -2594,7 +2656,7 @@ type AssemblyResult struct {
 // an explicit path (execute-assembly <path>) or fall back to a picker.
 func (a *App) readLocalOrDialog(localPath, title string) ([]byte, error) {
 	if localPath == "" {
-		p, err := a.safeOpenFileDialog(runtime.OpenDialogOptions{Title: title})
+		p, err := a.safeOpenFileDialog(runtime.OpenDialogOptions{Title: a.dialogText(title)})
 		if err != nil || p == "" {
 			return nil, fmt.Errorf("selection cancelled")
 		}
@@ -2940,7 +3002,6 @@ func (a *App) DeleteImplantProfile(name string) error {
 	_, err = client.RPC.DeleteImplantProfile(a.ctx, &clientpb.DeleteReq{Name: name})
 	return err
 }
-
 
 // ─── Beacon Task Execution ───────────────────────────────────────────────────
 //

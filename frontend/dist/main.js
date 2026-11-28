@@ -2430,25 +2430,25 @@ async function runServerCmd(raw) {
         openInteract(m.kind, m.obj); return appendServer(`[+] interacting with ${m.obj.hostname}`, 'ok');
       }
       case 'mtls': { await App().StartMTLSListener({host:'0.0.0.0',port:parseInt(args[0])||8443}); return appendServer(`[+] mTLS listener started on :${parseInt(args[0])||8443}`, 'ok'); }
-      case 'http': { await App().StartHTTPListener({host:'0.0.0.0',port:parseInt(args[0])||80,secure:false}); return appendServer(`[+] HTTP listener started on :${parseInt(args[0])||80}`, 'out'); }
-      case 'https': { await App().StartHTTPListener({host:'0.0.0.0',port:parseInt(args[0])||443,secure:true}); return appendServer(`[+] HTTPS listener started on :${parseInt(args[0])||443}`, 'out'); }
-      case 'dns': { if (!args.length) return appendServer('usage: dns <domain...>', 'err'); await App().StartDNSListener({domains:args}); return appendServer(`[+] DNS listener for ${args.join(', ')}`, 'out'); }
-      case 'wg': case 'wireguard': { await App().StartWGListener({port:parseInt(args[0])||53,nPort:parseInt(args[1])||8888,keyPort:parseInt(args[2])||1337}); return appendServer(`[+] WireGuard listener started`, 'out'); }
-      case 'kill-session': case 'rm-session': { if (!args[0]) return appendServer('usage: kill-session <id-prefix>', 'err'); const s = allSessions.find(x => x.id.startsWith(args[0])); if (!s) return appendServer('no matching session', 'err'); await App().KillSession(s.id); return appendServer(`[+] killed session ${s.hostname}`, 'out'); }
-      case 'kill-beacon': case 'rm-beacon': { if (!args[0]) return appendServer('usage: kill-beacon <id-prefix>', 'err'); const b = allBeacons.find(x => x.id.startsWith(args[0])); if (!b) return appendServer('no matching beacon', 'err'); await App().KillBeacon(b.id); return appendServer(`[+] removed beacon ${b.hostname}`, 'out'); }
-      case 'rename': { if (args.length < 2) return appendServer('usage: rename <session-id-prefix> <new-name>', 'err'); const s = allSessions.find(x => x.id.startsWith(args[0])); if (!s) return appendServer('no matching session', 'err'); await App().RenameSession(s.id, args.slice(1).join(' ')); refreshAgents(); return appendServer('[+] renamed', 'out'); }
+      case 'http': { await App().StartHTTPListener({host:'0.0.0.0',port:parseInt(args[0])||80,secure:false}); return appendServer(`[+] HTTP listener started on :${parseInt(args[0])||80}`, 'info'); }
+      case 'https': { await App().StartHTTPListener({host:'0.0.0.0',port:parseInt(args[0])||443,secure:true}); return appendServer(`[+] HTTPS listener started on :${parseInt(args[0])||443}`, 'info'); }
+      case 'dns': { if (!args.length) return appendServer('usage: dns <domain...>', 'err'); await App().StartDNSListener({domains:args}); return appendServer(`[+] DNS listener for ${args.join(', ')}`, 'info'); }
+      case 'wg': case 'wireguard': { await App().StartWGListener({port:parseInt(args[0])||53,nPort:parseInt(args[1])||8888,keyPort:parseInt(args[2])||1337}); return appendServer(`[+] WireGuard listener started`, 'info'); }
+      case 'kill-session': case 'rm-session': { if (!args[0]) return appendServer('usage: kill-session <id-prefix>', 'err'); const s = allSessions.find(x => x.id.startsWith(args[0])); if (!s) return appendServer('no matching session', 'err'); await App().KillSession(s.id); return appendServer(`[+] killed session ${s.hostname}`, 'info'); }
+      case 'kill-beacon': case 'rm-beacon': { if (!args[0]) return appendServer('usage: kill-beacon <id-prefix>', 'err'); const b = allBeacons.find(x => x.id.startsWith(args[0])); if (!b) return appendServer('no matching beacon', 'err'); await App().KillBeacon(b.id); return appendServer(`[+] removed beacon ${b.hostname}`, 'info'); }
+      case 'rename': { if (args.length < 2) return appendServer('usage: rename <session-id-prefix> <new-name>', 'err'); const s = allSessions.find(x => x.id.startsWith(args[0])); if (!s) return appendServer('no matching session', 'err'); await App().RenameSession(s.id, args.slice(1).join(' ')); refreshAgents(); return appendServer('[+] renamed', 'info'); }
       case 'c2profiles': { const p = await App().ListC2Profiles(); if (!p.length) return appendServer('no HTTP C2 profiles', 'info'); return appendServer(p.map(x => x.name).join('\n'), 'out'); }
       case 'certificates': case 'certs': {
         const c = await App().ListCertificates(); if (!c.length) return appendServer('no certificates', 'info');
         let o = 'CN                             TYPE            KEYALG     EXPIRES\n';
         c.forEach(x => o += `${(x.cn||'').slice(0,30).padEnd(31)}${(x.type||'').padEnd(16)}${(x.keyAlgorithm||'').padEnd(11)}${x.validExpiry||''}\n`);
-        return appendServer(o.trimEnd(), 'out');
+        return appendServer(o.trimEnd(), 'info');
       }
       case 'compiler': case 'compiler-info': {
         const c = await App().GetCompilerInfo();
         let o = `server: ${c.goos}/${c.goarch}\ncross-compilers: ${(c.crossCompilers||[]).join(', ')||'none'}\ntargets:\n`;
         (c.targets||[]).forEach(t => o += `  ${t.goos}/${t.goarch} (${t.format})\n`);
-        return appendServer(o.trimEnd(), 'out');
+        return appendServer(o.trimEnd(), 'info');
       }
       case 'builders': {
         const b = await App().ListBuilders(); if (!b.length) return appendServer('no external builders registered', 'info');
@@ -2462,12 +2462,12 @@ async function runServerCmd(raw) {
           if (!args[1]) return appendServer('usage: armory install <name>', 'err');
           appendServer(`[*] installing ${args[1]}...`, 'info');
           const err = await App().ArmoryInstall(args[1]).then(() => null).catch(e => String(e));
-          return appendServer(err ? `[!] ${err}` : `[+] ${args[1]} installed`, err ? 'err' : 'out');
+          return appendServer(err ? `[!] ${err}` : `[+] ${args[1]} installed`, err ? 'err' : 'info');
         }
         if (sub === 'remove' || sub === 'rm') {
           if (!args[1]) return appendServer('usage: armory remove <name>', 'err');
           const err = await App().ArmoryRemove(args[1]).then(() => null).catch(e => String(e));
-          return appendServer(err ? `[!] ${err}` : `[+] ${args[1]} removed`, err ? 'err' : 'out');
+          return appendServer(err ? `[!] ${err}` : `[+] ${args[1]} removed`, err ? 'err' : 'info');
         }
         const pkgs = await App().ArmoryList().catch(e => { appendServer(`[!] ${e}`, 'err'); return null; });
         if (!pkgs) return;
@@ -2476,21 +2476,21 @@ async function runServerCmd(raw) {
 `;
         pkgs.forEach(p => { out += `${(p.name||'').slice(0,27).padEnd(28)}${(p.type||'').padEnd(11)}${(p.installed?'yes':'no').padEnd(11)}${(p.description||'').slice(0,50)}
 `; });
-        return appendServer(out.trimEnd(), 'out');
+        return appendServer(out.trimEnd(), 'info');
       }
-      case 'restart-jobs': { if (!args.length) return appendServer('usage: restart-jobs <id> [id...]', 'err'); await App().RestartJobs(args.map(a => parseInt(a))); return appendServer(`[+] restarted jobs ${args.join(', ')}`, 'out'); }
+      case 'restart-jobs': { if (!args.length) return appendServer('usage: restart-jobs <id> [id...]', 'err'); await App().RestartJobs(args.map(a => parseInt(a))); return appendServer(`[+] restarted jobs ${args.join(', ')}`, 'info'); }
       case 'ca': case 'certificate-authority': {
         const c = await App().ListCAInfo(); if (!c.length) return appendServer('no CA certificates', 'info');
         let o = 'CN                             TYPE            KEYALG     EXPIRES\n';
         c.forEach(x => o += `${(x.cn||'').slice(0,30).padEnd(31)}${(x.type||'').padEnd(16)}${(x.keyAlgorithm||'').padEnd(11)}${x.validExpiry||''}\n`);
-        return appendServer(o.trimEnd(), 'out');
+        return appendServer(o.trimEnd(), 'info');
       }
       case 'monitor': {
         const sub = (args[0]||'list').toLowerCase();
-        if (sub === 'start') { await App().StartMonitor(); return appendServer('[+] monitor started', 'out'); }
-        if (sub === 'stop')  { await App().StopMonitor();  return appendServer('[+] monitor stopped', 'out'); }
-        if (sub === 'add')   { if (args.length < 3) return appendServer('usage: monitor add <type> <apikey> [apipassword]', 'err'); await App().AddMonitorConfig(args[1], args[2], args[3]||''); return appendServer('[+] monitoring provider added', 'out'); }
-        if (sub === 'del' || sub === 'rm') { if (!args[1]) return appendServer('usage: monitor del <id>', 'err'); await App().DelMonitorConfig(args[1]); return appendServer('[+] provider removed', 'out'); }
+        if (sub === 'start') { await App().StartMonitor(); return appendServer('[+] monitor started', 'info'); }
+        if (sub === 'stop')  { await App().StopMonitor();  return appendServer('[+] monitor stopped', 'info'); }
+        if (sub === 'add')   { if (args.length < 3) return appendServer('usage: monitor add <type> <apikey> [apipassword]', 'err'); await App().AddMonitorConfig(args[1], args[2], args[3]||''); return appendServer('[+] monitoring provider added', 'info'); }
+        if (sub === 'del' || sub === 'rm') { if (!args[1]) return appendServer('usage: monitor del <id>', 'err'); await App().DelMonitorConfig(args[1]); return appendServer('[+] provider removed', 'info'); }
         const p = await App().ListMonitorConfig(); if (!p.length) return appendServer('no monitoring providers configured', 'info');
         return appendServer(p.map(x => `${(x.id||'').padEnd(16)} ${x.type}`).join('\n'), 'out');
       }
@@ -2503,16 +2503,16 @@ async function runServerCmd(raw) {
         const c = await App().GenerateWGClientConfig();
         return appendServer(`ClientIP:         ${c.clientIP}\nClientPrivateKey: ${c.clientPrivateKey}\nClientPubKey:     ${c.clientPubKey}\nServerPubKey:     ${c.serverPubKey}`, 'out');
       }
-      case 'wg-unique-ip': { const ip = await App().GenerateUniqueWGIP(); return appendServer(`[+] unique WG IP: ${ip}`, 'out'); }
+      case 'wg-unique-ip': { const ip = await App().GenerateUniqueWGIP(); return appendServer(`[+] unique WG IP: ${ip}`, 'info'); }
       case 'dll2shellcode': case 'srdi': {
         if (args.length < 2) return appendServer('usage: dll2shellcode <local.dll> <function> [args]', 'err');
         const p = await App().ConvertDLLToShellcode(args[0], args[1], args.slice(2).join(' '));
-        return appendServer(`[+] shellcode saved to ${p}`, 'out');
+        return appendServer(`[+] shellcode saved to ${p}`, 'info');
       }
       case 'shellcode-encode': {
         if (!args[0]) return appendServer('usage: shellcode-encode <local.bin> [arch=amd64] [iterations=1]', 'err');
         const p = await App().EncodeShellcode(args[0], args[1]||'amd64', parseInt(args[2])||1);
-        return appendServer(`[+] encoded shellcode saved to ${p}`, 'out');
+        return appendServer(`[+] encoded shellcode saved to ${p}`, 'info');
       }
       case 'c2profile': {
         if (args[0] === 'edit') { if (!args[1]) return appendServer('usage: c2profile edit <name>', 'err'); openC2Editor(args[1]); return appendServer(`[*] editing HTTP C2 profile ${args[1]}`, 'info'); }
@@ -2522,47 +2522,47 @@ async function runServerCmd(raw) {
       }
       case 'website': {
         const sub = (args[0]||'').toLowerCase();
-        if (sub === 'add') { if (args.length < 4) return appendServer('usage: website add <site> <web-path> <local-file>', 'err'); await App().AddWebsiteContent(args[1], args[2], args[3]); return appendServer('[+] content added', 'out'); }
-        if (sub === 'update') { if (args.length < 4) return appendServer('usage: website update <site> <web-path> <local-file>', 'err'); await App().UpdateWebsiteContent(args[1], args[2], args[3]); return appendServer('[+] content updated', 'out'); }
-        if (sub === 'rm')  { if (args.length < 3) return appendServer('usage: website rm <site> <web-path>', 'err'); await App().RemoveWebsiteContent(args[1], args[2]); return appendServer('[+] content removed', 'out'); }
+        if (sub === 'add') { if (args.length < 4) return appendServer('usage: website add <site> <web-path> <local-file>', 'err'); await App().AddWebsiteContent(args[1], args[2], args[3]); return appendServer('[+] content added', 'info'); }
+        if (sub === 'update') { if (args.length < 4) return appendServer('usage: website update <site> <web-path> <local-file>', 'err'); await App().UpdateWebsiteContent(args[1], args[2], args[3]); return appendServer('[+] content updated', 'info'); }
+        if (sub === 'rm')  { if (args.length < 3) return appendServer('usage: website rm <site> <web-path>', 'err'); await App().RemoveWebsiteContent(args[1], args[2]); return appendServer('[+] content removed', 'info'); }
         const w = await App().ListWebsites(); if (!w || !w.length) return appendServer('no websites', 'info');
         return appendServer(w.map(x => x.name).join('\n'), 'out');
       }
       case 'hosts': {
-        if (args[0] === 'rm') { await App().DeleteHost(args[1]); return appendServer(`[+] host ${args[1]} removed`, 'out'); }
-        if (args[0] === 'ioc-rm') { if (!args[1]) return appendServer('usage: hosts ioc-rm <ioc-id> [path] [filehash]', 'err'); await App().RemoveHostIOC(args[1], args[2]||'', args[3]||''); return appendServer('[+] host IOC removed', 'out'); }
+        if (args[0] === 'rm') { await App().DeleteHost(args[1]); return appendServer(`[+] host ${args[1]} removed`, 'info'); }
+        if (args[0] === 'ioc-rm') { if (!args[1]) return appendServer('usage: hosts ioc-rm <ioc-id> [path] [filehash]', 'err'); await App().RemoveHostIOC(args[1], args[2]||'', args[3]||''); return appendServer('[+] host IOC removed', 'info'); }
         const h = await App().ListHosts(); if (!h.length) return appendServer('no hosts in the database', 'info');
         let o = 'HOSTNAME             OS                             UUID\n';
         h.forEach(x => o += `${(x.hostname||'').slice(0,20).padEnd(21)}${(x.os||'').slice(0,30).padEnd(31)}${(x.uuid||'').slice(0,12)}\n`);
-        return appendServer(o.trimEnd(), 'out');
+        return appendServer(o.trimEnd(), 'info');
       }
       case 'creds': {
-        if (args[0] === 'add') { if (args.length < 3) return appendServer('usage: creds add <username> <password>', 'err'); await App().AddCred(args[1], args[2], ''); return appendServer('[+] credential added', 'out'); }
-        if (args[0] === 'rm') { await App().DeleteCred(args[1]); return appendServer(`[+] credential ${args[1]} removed`, 'out'); }
-        if (args[0] === 'update') { if (args.length < 3) return appendServer('usage: creds update <id> <plaintext>', 'err'); await App().UpdateCredential(args[1], '', args[2], '', true); return appendServer('[+] credential updated', 'out'); }
-        if (args[0] === 'sniff') { if (!args[1]) return appendServer('usage: creds sniff <hash>', 'err'); const ht = await App().SniffCredHashType(args[1]); return appendServer(`hash type: ${ht}`, 'out'); }
-        if (args[0] === 'get') { if (!args[1]) return appendServer('usage: creds get <id>', 'err'); const c = await App().GetCredential(args[1]); return appendServer(`ID:        ${c.id}\nUsername:  ${c.username}\nPlaintext: ${c.plaintext}\nHash:      ${c.hash}\nCracked:   ${c.cracked}`, 'out'); }
+        if (args[0] === 'add') { if (args.length < 3) return appendServer('usage: creds add <username> <password>', 'err'); await App().AddCred(args[1], args[2], ''); return appendServer('[+] credential added', 'info'); }
+        if (args[0] === 'rm') { await App().DeleteCred(args[1]); return appendServer(`[+] credential ${args[1]} removed`, 'info'); }
+        if (args[0] === 'update') { if (args.length < 3) return appendServer('usage: creds update <id> <plaintext>', 'err'); await App().UpdateCredential(args[1], '', args[2], '', true); return appendServer('[+] credential updated', 'info'); }
+        if (args[0] === 'sniff') { if (!args[1]) return appendServer('usage: creds sniff <hash>', 'err'); const ht = await App().SniffCredHashType(args[1]); return appendServer(`hash type: ${ht}`, 'info'); }
+        if (args[0] === 'get') { if (!args[1]) return appendServer('usage: creds get <id>', 'err'); const c = await App().GetCredential(args[1]); return appendServer(`ID:        ${c.id}\nUsername:  ${c.username}\nPlaintext: ${c.plaintext}\nHash:      ${c.hash}\nCracked:   ${c.cracked}`, 'info'); }
         const c = await App().ListCreds(); if (!c.length) return appendServer('no credentials stored', 'info');
         let o = 'USERNAME             PLAINTEXT / HASH\n';
         c.forEach(x => o += `${(x.username||'').slice(0,20).padEnd(21)}${x.plaintext || x.hash || ''}\n`);
-        return appendServer(o.trimEnd(), 'out');
+        return appendServer(o.trimEnd(), 'info');
       }
-      case 'regenerate': { if (!args[0]) return appendServer('usage: regenerate <build-name>', 'err'); const r = await App().RegenerateBuild(args[0]); return appendServer(r.error ? `[error] ${r.error}` : `[+] saved ${r.path} (${fmtSize(r.bytes)})`, r.error?'err':'out'); }
+      case 'regenerate': { if (!args[0]) return appendServer('usage: regenerate <build-name>', 'err'); const r = await App().RegenerateBuild(args[0]); return appendServer(r.error ? `[error] ${r.error}` : `[+] saved ${r.path} (${fmtSize(r.bytes)})`, r.error?'err':'info'); }
       case 'websites': {
-        if (args[0] === 'rm') { await App().RemoveWebsite(args[1]); return appendServer(`[+] website ${args[1]} removed`, 'out'); }
+        if (args[0] === 'rm') { await App().RemoveWebsite(args[1]); return appendServer(`[+] website ${args[1]} removed`, 'info'); }
         const w = await App().ListWebsites(); if (!w.length) return appendServer('no websites', 'info');
-        return appendServer(w.map(x => `${(x.name||'').padEnd(20)} ${x.paths} path(s)`).join('\n'), 'out');
+        return appendServer(w.map(x => `${(x.name||'').padEnd(20)} ${x.paths} path(s)`).join('\n'), 'info');
       }
       case 'canaries': {
         const c = await App().ListCanaries(); if (!c.length) return appendServer('no canaries', 'info');
         let o = 'DOMAIN                         IMPLANT              TRIGGERED  COUNT\n';
         c.forEach(x => o += `${(x.domain||'').slice(0,30).padEnd(31)}${(x.implantName||'').slice(0,20).padEnd(21)}${(x.triggered?'YES':'no').padEnd(11)}${x.count}\n`);
-        return appendServer(o.trimEnd(), 'out');
+        return appendServer(o.trimEnd(), 'info');
       }
       case 'stager': {
         if (args.length < 3) return appendServer('usage: stager <host> <port> <profile>', 'err');
         const jid = await App().StartStagerListener(args[0], parseInt(args[1]), args[2]).catch(e => { appendServer(`[error] ${e}`, 'err'); return null; });
-        if (jid !== null) return appendServer(`[+] TCP stager listener started on ${args[0]}:${args[1]} (job ${jid})`, 'out');
+        if (jid !== null) return appendServer(`[+] TCP stager listener started on ${args[0]}:${args[1]} (job ${jid})`, 'info');
         return;
       }
       default: appendServer(`unknown server command: ${cmd}  (type 'help')`, 'err');
@@ -2595,7 +2595,7 @@ function pinEvents() {
 
 async function openOperatorsPanel() {
   const ops = await App().ListOperators().catch(() => []);
-  let rows = (ops||[]).map(o => `<div style="padding:4px 10px;font-size:12.5px;display:flex;gap:10px;border-bottom:1px solid var(--border)"><span style="color:${o.online?'var(--ok)':'var(--muted)'}">${o.online?'[online]':'[offline]'}</span><span>${esc(o.name)}</span></div>`).join('');
+  let rows = (ops||[]).map(o => `<div style="padding:4px 10px;font-size:12.5px;display:flex;gap:10px;border-bottom:1px solid var(--border)"><span style="color:${o.online?'var(--ok)':'var(--muted)'}">${o.online?'[online]':'[offline]'}</span><span data-no-i18n>${esc(o.name)}</span></div>`).join('');
   if (!rows) rows = '<div style="padding:10px;color:var(--muted)">No operators.</div>';
   openViewPanel('_operators', 'Operators', `<div style="overflow:auto;flex:1">${rows}</div>`);
 }
@@ -2609,7 +2609,7 @@ function openLootPanel() {
 async function openC2Editor(name) {
   openViewPanel('_c2edit', `HTTP C2 Profile${name ? ' — ' + name : ''}`,
     `<div style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">
-       <p style="color:var(--muted);font-size:11px;margin:0">Edit the profile JSON below. To clone it, change the <code>"name"</code> field and click <b>Save as new</b>. Malformed JSON is rejected by the teamserver.</p>
+       <p style="color:var(--muted);font-size:11px;margin:0">Edit the profile JSON below. To clone it, change the "name" field and click Save as new. Malformed JSON is rejected by the teamserver.</p>
        <textarea id="c2-json" class="notes-area" style="flex:1;min-height:260px;font-family:var(--mono);font-size:11px;line-height:1.5" spellcheck="false">Loading…</textarea>
        <div style="display:flex;gap:8px;align-items:center">
          <button id="c2-save" class="btn accent">Save (overwrite)</button>
@@ -2638,7 +2638,7 @@ async function refreshLootList() {
   const el = document.getElementById('loot-list'); if (!el) return;
   const loot = await App().GetLoot().catch(() => []);
   if (!loot?.length) { el.innerHTML = '<div style="padding:10px;color:var(--muted)">No loot.</div>'; return; }
-  el.innerHTML = loot.map(l => `<div style="padding:4px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1">${esc(l.name)}</span><span style="color:var(--muted)">${esc(l.type)}</span><span style="color:var(--muted);font-family:var(--mono)">${esc(l.id.slice(0,10))}</span><button class="btn small" onclick="lootDownload('${esc(l.id)}')">Download</button><button class="btn small danger" onclick="App().DeleteLoot('${esc(l.id)}').then(refreshLootList)">Del</button></div>`).join('');
+  el.innerHTML = loot.map(l => `<div style="padding:4px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1" data-no-i18n>${esc(l.name)}</span><span style="color:var(--muted)" data-no-i18n>${esc(l.type)}</span><span style="color:var(--muted);font-family:var(--mono)" data-no-i18n>${esc(l.id.slice(0,10))}</span><button class="btn small" onclick="lootDownload('${esc(l.id)}')">Download</button><button class="btn small danger" onclick="App().DeleteLoot('${esc(l.id)}').then(refreshLootList)">Del</button></div>`).join('');
 }
 async function lootDownload(lootID) {
   const r = await App().DownloadLoot(lootID).catch(e => ({ error: String(e) }));
@@ -2673,7 +2673,7 @@ async function refreshCredsList() {
   const el = document.getElementById('creds-list'); if (!el) return;
   const creds = await App().ListCreds().catch(() => []);
   if (!creds.length) { el.innerHTML = '<div style="padding:10px;color:var(--muted)">No credentials stored.</div>'; return; }
-  el.innerHTML = creds.map(c => `<div style="padding:5px 10px;font-size:12.5px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1;color:var(--info)">${esc(c.username)}</span><span style="flex:1;font-family:var(--mono)">${esc(c.plaintext||c.hash||'')}</span>${c.cracked?'<span style="color:var(--ok)">cracked</span>':''}<button class="btn small danger" onclick="App().DeleteCred('${esc(c.id)}').then(refreshCredsList)">Del</button></div>`).join('');
+  el.innerHTML = creds.map(c => `<div style="padding:5px 10px;font-size:12.5px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1;color:var(--info)" data-no-i18n>${esc(c.username)}</span><span style="flex:1;font-family:var(--mono)" data-no-i18n>${esc(c.plaintext||c.hash||'')}</span>${c.cracked?'<span style="color:var(--ok)">cracked</span>':''}<button class="btn small danger" onclick="App().DeleteCred('${esc(c.id)}').then(refreshCredsList)">Del</button></div>`).join('');
 }
 
 // ── Hosts panel ─────────────────────────────────────────────────────────────
@@ -2685,7 +2685,7 @@ async function refreshHostsList() {
   const el = document.getElementById('hosts-list'); if (!el) return;
   const hosts = await App().ListHosts().catch(() => []);
   if (!hosts.length) { el.innerHTML = '<div style="padding:10px;color:var(--muted)">No hosts in the database.</div>'; return; }
-  el.innerHTML = hosts.map(h => `<div style="padding:5px 10px;font-size:12.5px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1;color:var(--info)">${esc(h.hostname)}</span><span style="flex:1;color:var(--muted)">${esc(h.os)}</span><span style="color:var(--muted);font-family:var(--mono)">${esc((h.uuid||'').slice(0,8))}</span><span style="color:var(--muted)">${esc(h.firstSeen)}</span><button class="btn small danger" onclick="App().DeleteHost('${esc(h.id)}').then(refreshHostsList)">Del</button></div>`).join('');
+  el.innerHTML = hosts.map(h => `<div style="padding:5px 10px;font-size:12.5px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1;color:var(--info)" data-no-i18n>${esc(h.hostname)}</span><span style="flex:1;color:var(--muted)" data-no-i18n>${esc(h.os)}</span><span style="color:var(--muted);font-family:var(--mono)" data-no-i18n>${esc((h.uuid||'').slice(0,8))}</span><span style="color:var(--muted)" data-no-i18n>${esc(h.firstSeen)}</span><button class="btn small danger" onclick="App().DeleteHost('${esc(h.id)}').then(refreshHostsList)">Del</button></div>`).join('');
 }
 
 function openBuildsPanel() {
@@ -2696,7 +2696,7 @@ async function refreshBuildsList() {
   const el = document.getElementById('builds-list'); if (!el) return;
   const builds = await App().GetBuildHistory().catch(() => []);
   if (!builds?.length) { el.innerHTML = '<div style="padding:10px;color:var(--muted)">No builds yet.</div>'; return; }
-  el.innerHTML = builds.map(b => `<div style="padding:4px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1">${esc(b.name)}</span><span style="color:var(--muted)">${esc(b.goos)}/${esc(b.goarch)}</span><span style="color:var(--muted)">${esc(b.format)}</span><span style="color:var(--muted);font-family:var(--mono);max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc((b.c2Urls||[]).join(','))}</span><button class="btn small" onclick="buildRegen('${esc(b.name)}')">Download</button><button class="btn small danger" onclick="deleteBuild('${esc(b.name)}')">Del</button></div>`).join('');
+  el.innerHTML = builds.map(b => `<div style="padding:4px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1" data-no-i18n>${esc(b.name)}</span><span style="color:var(--muted)" data-no-i18n>${esc(b.goos)}/${esc(b.goarch)}</span><span style="color:var(--muted)" data-no-i18n>${esc(b.format)}</span><span style="color:var(--muted);font-family:var(--mono);max-width:180px;overflow:hidden;text-overflow:ellipsis" data-no-i18n>${esc((b.c2Urls||[]).join(','))}</span><button class="btn small" onclick="buildRegen('${esc(b.name)}')">Download</button><button class="btn small danger" onclick="deleteBuild('${esc(b.name)}')">Del</button></div>`).join('');
 }
 async function deleteBuild(name) {
   if (!(await uiConfirm(`Delete build ${esc(name)}?`, { title: 'Delete build', okLabel: 'Delete', danger: true }))) return;
@@ -2765,7 +2765,7 @@ async function refreshProfilesList() {
   const profs = await App().ListImplantProfiles().catch(() => []);
   const html = !profs?.length
     ? '<div style="padding:10px;color:var(--muted)">No saved profiles yet — create one above.</div>'
-    : profs.map(p => `<div style="padding:5px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1">${esc(p.name)}</span><span style="color:var(--muted)">${esc(p.goos)}/${esc(p.goarch)}</span><span style="color:var(--muted)">${esc(p.format)}</span><span style="color:var(--muted);font-family:var(--mono)">${esc(p.c2Url||'')}</span><button class="btn small" onclick='genFromProfile(${JSON.stringify(p)})'>Generate</button><button class="btn small danger" onclick="App().DeleteImplantProfile('${esc(p.name)}').then(refreshProfilesList)">Del</button></div>`).join('');
+    : profs.map(p => `<div style="padding:5px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1" data-no-i18n>${esc(p.name)}</span><span style="color:var(--muted)" data-no-i18n>${esc(p.goos)}/${esc(p.goarch)}</span><span style="color:var(--muted)" data-no-i18n>${esc(p.format)}</span><span style="color:var(--muted);font-family:var(--mono)" data-no-i18n>${esc(p.c2Url||'')}</span><button class="btn small" onclick='genFromProfile(${JSON.stringify(p)})'>Generate</button><button class="btn small danger" onclick="App().DeleteImplantProfile('${esc(p.name)}').then(refreshProfilesList)">Del</button></div>`).join('');
   targets.forEach(el => el.innerHTML = html);
 }
 // pinProfiles docks a live profiles list into the bottom console.
@@ -2842,7 +2842,7 @@ async function refreshListenerList() {
   const el = document.getElementById('ls-list'); if (!el) return;
   const jobs = await App().ListJobs().catch(() => []);
   if (!jobs?.length) { el.innerHTML = '<div style="color:var(--muted);font-size:12px">None active</div>'; return; }
-  el.innerHTML = jobs.map(j => `<div style="padding:4px 0;font-size:12.5px;display:flex;justify-content:space-between;border-bottom:1px solid var(--border)"><span>${esc(j.name)} (${esc(j.protocol)} :${j.port})</span><button class="btn small danger" onclick="App().KillJob(${j.id}).then(refreshListenerList)">Kill</button></div>`).join('');
+  el.innerHTML = jobs.map(j => `<div style="padding:4px 0;font-size:12.5px;display:flex;justify-content:space-between;border-bottom:1px solid var(--border)"><span data-no-i18n>${esc(j.name)} (${esc(j.protocol)} :${j.port})</span><button class="btn small danger" onclick="App().KillJob(${j.id}).then(refreshListenerList)">Kill</button></div>`).join('');
 }
 
 function openGeneratePanel() {
@@ -2880,7 +2880,7 @@ function openGeneratePanel() {
     const urls = await App().ListenerC2Options().catch(() => []);
     if (sel) {
       sel.innerHTML = urls.length
-        ? '<option value="">- select an active listener -</option>' + urls.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('')
+        ? '<option value="">- select an active listener -</option>' + urls.map(u => `<option value="${esc(u)}" data-no-i18n>${esc(u)}</option>`).join('')
         : '<option value="">- no active listeners -</option>';
       if (urls.length && c2 && !c2.value.trim()) { sel.value = urls[0]; c2.value = urls[0]; }
       sel.addEventListener('change', () => { if (sel.value && c2) c2.value = sel.value; });
@@ -2921,19 +2921,32 @@ function openPalette() {
 function closePalette() { document.getElementById('palette-overlay').classList.add('hidden'); }
 function buildPalette(q) {
   q = q.toLowerCase();
-  const panels = ['sessions','beacons','listeners','generate','builds','profiles','events','loot','operators'];
+  const panels = [
+    { id:'sessions', label:'Sessions' }, { id:'beacons', label:'Beacons' },
+    { id:'listeners', label:'Listeners' }, { id:'generate', label:'Generate' },
+    { id:'builds', label:'Builds' }, { id:'profiles', label:'Profiles' },
+    { id:'events', label:'Event Log' }, { id:'loot', label:'Loot' },
+    { id:'operators', label:'Operators' },
+  ];
   const items = [];
   [...allSessions.map(s => ({ kind:'session', obj:s })), ...allBeacons.map(b => ({ kind:'beacon', obj:b }))].forEach(a => {
     const label = `${a.kind==='session'?'💻':'📡'} ${a.obj.hostname||a.obj.id.slice(0,8)} — ${a.obj.username||''}`;
-    if (!q || label.toLowerCase().includes(q)) items.push({ label, action: () => { switchView('sessions'); openInteract(a.kind, a.obj); } });
+    if (!q || label.toLowerCase().includes(q)) items.push({ label, raw:true, action: () => { switchView('sessions'); openInteract(a.kind, a.obj); } });
   });
-  panels.forEach(p => { if (!q || p.includes(q)) items.push({ label: `⚙ ${p}`, action: () => { const b = document.querySelector(`.tb-btn[data-view="${p}"]`); if (b) b.click(); } }); });
+  panels.forEach(p => {
+    const localizedLabel = window.SliverI18n ? window.SliverI18n.translate(p.label) : p.label;
+    const searchable = [p.id, p.label, localizedLabel].map(value => value.toLowerCase());
+    if (!q || searchable.some(value => value.includes(q))) items.push({
+      label: `⚙ ${p.label}`,
+      action: () => { const b = document.querySelector(`.tb-btn[data-view="${p.id}"]`); if (b) b.click(); },
+    });
+  });
   paletteItems = items; paletteSel = 0; renderPalette();
 }
 function renderPalette() {
   const el = document.getElementById('palette-results');
   if (!paletteItems.length) { el.innerHTML = '<div class="palette-empty">No matches</div>'; return; }
-  el.innerHTML = paletteItems.map((it,i) => `<div class="palette-item${i===paletteSel?' active':''}" data-i="${i}">${esc(it.label)}</div>`).join('');
+  el.innerHTML = paletteItems.map((it,i) => `<div class="palette-item${i===paletteSel?' active':''}" data-i="${i}"${it.raw?' data-no-i18n':''}>${esc(it.label)}</div>`).join('');
   el.querySelectorAll('.palette-item').forEach(d => d.addEventListener('click', () => { paletteItems[parseInt(d.dataset.i)].action(); closePalette(); }));
 }
 document.getElementById('palette-input').addEventListener('input', function(){ buildPalette(this.value); });
@@ -3075,12 +3088,12 @@ async function openFileBrowser(sessionID) {
     const size = f.isDir ? '—' : fmtSize(f.size);
     pv.innerHTML = `
       <div class="fb-preview-icon">${icon}</div>
-      <div class="fb-preview-name">${esc(f.name)}</div>
+      <div class="fb-preview-name" data-no-i18n>${esc(f.name)}</div>
       <div class="fb-preview-type">${typeLabel}</div>
       <div class="fb-preview-divider"></div>
-      <div class="fb-preview-row"><span class="fb-preview-label">Path</span><span class="fb-preview-val">${esc(fullPath)}</span></div>
-      <div class="fb-preview-row"><span class="fb-preview-label">Size</span><span class="fb-preview-val">${size}</span></div>
-      <div class="fb-preview-row"><span class="fb-preview-label">Mode</span><span class="fb-preview-val">${esc(f.mode || '—')}</span></div>
+      <div class="fb-preview-row"><span class="fb-preview-label">Path</span><span class="fb-preview-val" data-no-i18n>${esc(fullPath)}</span></div>
+      <div class="fb-preview-row"><span class="fb-preview-label">Size</span><span class="fb-preview-val" data-no-i18n>${size}</span></div>
+      <div class="fb-preview-row"><span class="fb-preview-label">Mode</span><span class="fb-preview-val" data-no-i18n>${esc(f.mode || '—')}</span></div>
       ${f.isDir ? `<div class="fb-preview-tip">Double-click to enter folder</div>` : `
       <div class="fb-preview-actions">
         <button class="fb-preview-btn" id="fb-dl-${dockId}" data-path="${esc(fullPath)}">⬇ Download</button>
@@ -3119,7 +3132,7 @@ async function openFileBrowser(sessionID) {
     let crumbs = '';
     for (let i = 0; i < parts.length; i++) {
       const partial = joinPath(parts.slice(0, i + 1));
-      crumbs += `<span class="fb-crumb" data-nav="${esc(partial)}">${esc(parts[i])}</span>`;
+      crumbs += `<span class="fb-crumb" data-nav="${esc(partial)}" data-no-i18n>${esc(parts[i])}</span>`;
       if (i < parts.length - 1) crumbs += '<span class="fb-sep">›</span>';
     }
 
@@ -3151,9 +3164,9 @@ async function openFileBrowser(sessionID) {
       const size = f.isDir ? '—' : fmtSize(f.size);
       html += `<div class="${cls}" data-path="${esc(currentPath + '/' + f.name)}" data-name="${esc(f.name)}" data-dir="${f.isDir}" data-size="${f.size||0}" data-mode="${esc(f.mode||'')}">
         <span class="fb-icon">${icon}</span>
-        <span class="fb-name">${esc(f.name)}</span>
-        <span class="fb-size">${size}</span>
-        <span class="fb-date">${esc(f.mode || '')}</span>
+        <span class="fb-name" data-no-i18n>${esc(f.name)}</span>
+        <span class="fb-size" data-no-i18n>${size}</span>
+        <span class="fb-date" data-no-i18n>${esc(f.mode || '')}</span>
       </div>`;
     });
 
@@ -3258,11 +3271,11 @@ async function openProcessBrowser(sessionID) {
       const cls = isSystem ? 'proc-item proc-system' : (isSelf ? 'proc-item proc-highlight' : 'proc-item');
       html += `<div class="${cls}" data-pid="${p.pid}" data-search="${esc((p.executable + ' ' + (p.owner || '') + ' ' + p.pid).toLowerCase())}">
         <span class="proc-icon">${icon}</span>
-        <span class="proc-pid">${p.pid}</span>
-        <span class="proc-pid">${p.ppid}</span>
-        <span class="proc-exe">${esc(p.executable)}</span>
-        <span class="proc-owner">${esc(p.owner || '')}</span>
-        <span class="proc-arch">${esc(p.arch || '')}</span>
+        <span class="proc-pid" data-no-i18n>${p.pid}</span>
+        <span class="proc-pid" data-no-i18n>${p.ppid}</span>
+        <span class="proc-exe" data-no-i18n>${esc(p.executable)}</span>
+        <span class="proc-owner" data-no-i18n>${esc(p.owner || '')}</span>
+        <span class="proc-arch" data-no-i18n>${esc(p.arch || '')}</span>
       </div>`;
     });
 
@@ -3387,11 +3400,11 @@ async function openIOCPanel() {
       const col = iocTypeColor[i.type] || 'var(--muted)';
       html += `<tr>
         <td style="color:var(--muted);font-family:var(--mono)">${i.id}</td>
-        <td style="color:var(--muted)">${i.timestamp}</td>
-        <td>${esc(i.host)}</td>
-        <td><span style="color:${col};font-weight:700;font-size:10px;text-transform:uppercase;background:${col}18;border:1px solid ${col}40;padding:1px 6px;border-radius:3px">${i.type}</span></td>
-        <td style="font-family:var(--mono);color:var(--text-dim)">${esc(i.path)}</td>
-        <td style="color:var(--muted)">${esc(i.detail)}</td>
+        <td style="color:var(--muted)" data-no-i18n>${i.timestamp}</td>
+        <td data-no-i18n>${esc(i.host)}</td>
+        <td><span style="color:${col};font-weight:700;font-size:10px;text-transform:uppercase;background:${col}18;border:1px solid ${col}40;padding:1px 6px;border-radius:3px" data-no-i18n>${i.type}</span></td>
+        <td style="font-family:var(--mono);color:var(--text-dim)" data-no-i18n>${esc(i.path)}</td>
+        <td style="color:var(--muted)" data-no-i18n>${esc(i.detail)}</td>
       </tr>`;
     });
     html += '</tbody></table>';
@@ -3473,7 +3486,7 @@ async function exportReport() {
 async function openC2ProfileEditor() {
   const profiles = await App().ListHTTPC2Profiles().catch(() => []);
   let profileOpts = profiles.length
-    ? profiles.map(p => `<div class="c2p-item" data-name="${esc(p.name)}">${esc(p.name)}</div>`).join('')
+    ? profiles.map(p => `<div class="c2p-item" data-name="${esc(p.name)}" data-no-i18n>${esc(p.name)}</div>`).join('')
     : '<div style="color:var(--muted);padding:10px;font-size:11px">No HTTP C2 profiles found</div>';
 
   const html = `<div class="c2-editor">
@@ -3510,6 +3523,7 @@ async function openC2ProfileEditor() {
     if (!json) { status.textContent = 'Failed to load profile'; return; }
     editor.value = json;
     currentProfileName = name;
+    activeName.dataset.noI18n = 'true';
     activeName.textContent = name;
     status.textContent = `Loaded: ${name}`;
     document.querySelectorAll('.c2p-item').forEach(el => el.classList.toggle('active', el.dataset.name === name));
@@ -3543,6 +3557,7 @@ async function openC2ProfileEditor() {
   document.getElementById('c2-new-btn')?.addEventListener('click', () => {
     editor.value = JSON.stringify({ name: 'new-profile', implantConfig: {}, serverConfig: {} }, null, 2);
     currentProfileName = null;
+    delete activeName.dataset.noI18n;
     activeName.textContent = 'New Profile';
     status.textContent = 'Edit JSON and click "Save as New"';
     document.querySelectorAll('.c2p-item').forEach(el => el.classList.remove('active'));

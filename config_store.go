@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -101,7 +102,7 @@ func (a *App) ListSavedConfigs() []SavedConfig {
 func (a *App) ImportConfig(srcPath string) (SavedConfig, error) {
 	cfg, err := sliverclient.LoadConfig(srcPath)
 	if err != nil {
-		return SavedConfig{}, fmt.Errorf("invalid operator config: %w", err)
+		return SavedConfig{}, fmt.Errorf("%s: %w", a.uiText("invalid operator config", "操作员配置无效"), err)
 	}
 	dir, err := guiConfigDir()
 	if err != nil {
@@ -143,9 +144,9 @@ func (a *App) RemoveSavedConfig(path string) error {
 		return err
 	}
 	if !strings.EqualFold(filepath.Ext(abs), ".cfg") {
-		return fmt.Errorf("refusing to remove a non-config file")
+		return errors.New(a.uiText("refusing to remove a non-config file", "拒绝删除非配置文件"))
 	}
-	for _, storeDir := range []func() (string, error) {guiConfigDir, sliverClientConfigDir} {
+	for _, storeDir := range []func() (string, error){guiConfigDir, sliverClientConfigDir} {
 		dir, err := storeDir()
 		if err != nil {
 			continue
@@ -155,5 +156,5 @@ func (a *App) RemoveSavedConfig(path string) error {
 			return os.Remove(abs)
 		}
 	}
-	return fmt.Errorf("refusing to remove a config outside the known stores")
+	return errors.New(a.uiText("refusing to remove a config outside the known stores", "拒绝删除已知配置目录之外的配置"))
 }

@@ -212,7 +212,7 @@ func (a *App) RegistryReadHiveExport(sessionID, rootHive, requestedHive string) 
 	}
 	savePath, err := a.safeSaveFileDialog(runtime.SaveDialogOptions{
 		DefaultFilename: strings.ToLower(rootHive) + ".hive",
-		Title:           "Save registry hive",
+		Title:           a.dialogText("Save registry hive"),
 	})
 	if err != nil || savePath == "" {
 		return "", fmt.Errorf("save cancelled")
@@ -961,7 +961,7 @@ func (a *App) ConvertDLLToShellcode(dllPath, functionName, args string) (string,
 	}
 	savePath, err := a.safeSaveFileDialog(runtime.SaveDialogOptions{
 		DefaultFilename: strings.TrimSuffix(filepath.Base(dllPath), filepath.Ext(dllPath)) + ".bin",
-		Title:           "Save shellcode",
+		Title:           a.dialogText("Save shellcode"),
 	})
 	if err != nil || savePath == "" {
 		return "", fmt.Errorf("save cancelled")
@@ -1001,7 +1001,7 @@ func (a *App) EncodeShellcode(inPath, architecture string, iterations int) (stri
 	}
 	savePath, err := a.safeSaveFileDialog(runtime.SaveDialogOptions{
 		DefaultFilename: strings.TrimSuffix(filepath.Base(inPath), filepath.Ext(inPath)) + ".enc.bin",
-		Title:           "Save encoded shellcode",
+		Title:           a.dialogText("Save encoded shellcode"),
 	})
 	if err != nil || savePath == "" {
 		return "", fmt.Errorf("save cancelled")
