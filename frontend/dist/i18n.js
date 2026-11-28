@@ -7,7 +7,8 @@ window.SliverI18n = (() => {
   const textCache = new WeakMap();
   const attributeCache = new WeakMap();
   const observedAttributes = ['placeholder', 'title', 'aria-label'];
-  const excludedSelector = 'script,style,code,pre,.shell-out,.console-input,.console-prompt,.console-out .out,.console-out .cmd,[data-no-i18n],#operator-tag,#config-path,#saved-config-select,.event-detail,.event-type,.interact-tab,#agents-body td:nth-child(n+2):nth-child(-n+9),.gnode text:nth-of-type(-n+2),.csb-recipe-btn,.csb-cat-tab:not([data-cat="All"]),.csb-card-header,.csb-form-grid label,.csb-form-grid input,.csb-form-grid select';
+  const excludedTextSelector = 'script,style,code,pre,.shell-out,.console-prompt,.console-out .out,.console-out .cmd,[data-no-i18n],#operator-tag,#config-path,#saved-config-select option,.event-detail,.event-type,#agents-body td:nth-child(n+2):nth-child(-n+9),.gnode text:nth-of-type(-n+2)';
+  const excludedAttributeSelector = 'script,style,code,pre,[data-no-i18n],#saved-config-select option,.csb-form-grid select option';
   let language = 'en';
   let observer = null;
   let initialized = false;
@@ -311,6 +312,110 @@ Pivot / 隧道（仅限会话）：
     'low Noise': '低噪声',
     'medium Noise': '中噪声',
     'high Noise': '高噪声',
+    'Noise': '噪声',
+    'Spawn (Current Host)': '生成（当前主机）',
+    'Lateral Movement (Linux)': '横向移动（Linux）',
+    'Lateral Movement (Windows)': '横向移动（Windows）',
+    'Privilege Escalation': '权限提升',
+    'Persistence (Linux)': '持久化（Linux）',
+    'Persistence (Windows)': '持久化（Windows）',
+    'Credentials': '凭据',
+    'Enumeration': '枚举',
+    'Spawn Local': '本地生成',
+    'SSH Deploy': 'SSH 部署',
+    'Spawn Linux': '生成 Linux 信标',
+    'SSH Execute': 'SSH 执行',
+    'SSH Check': 'SSH 检查',
+    'Spawn Windows': '生成 Windows 信标',
+    'WMI Exec': 'WMI 执行',
+    'WinRM Exec': 'WinRM 执行',
+    'SC Deploy': 'SC 部署',
+    'SMB Upload+Exec': 'SMB 上传并执行',
+    'Privesc Check (Linux)': '权限提升检查（Linux）',
+    'Sudo Exploit': 'Sudo 漏洞利用',
+    'Privesc Check (Windows)': '权限提升检查（Windows）',
+    'Token Impersonate': '令牌模拟',
+    'GetSystem': '获取 SYSTEM',
+    'UAC Bypass': 'UAC 绕过',
+    'Cron Persistence': 'Cron 持久化',
+    'SSH Key Inject': 'SSH 公钥注入',
+    'Systemd Service': 'Systemd 服务',
+    'Registry Run Key': '注册表 Run 键',
+    'Scheduled Task': '计划任务',
+    'Service Install': '服务安装',
+    'WMI Subscription': 'WMI 订阅',
+    'Startup Folder': '启动文件夹',
+    'Harvest Creds (Linux)': '凭据收集（Linux）',
+    'Harvest Creds (Windows)': '凭据收集（Windows）',
+    'Network Scan (Bash)': '网络扫描（Bash）',
+    'AD Enumerate': 'AD 枚举',
+    'Local Enum (Windows)': '本地枚举（Windows）',
+    'Generate + run new beacon on THIS machine (like CS spawn x64 http)': '在本机生成并运行新信标（类似 CS 的 spawn x64 http）',
+    'Deploy beacon on remote host via SSH from pivot': '通过 Pivot 使用 SSH 在远程主机部署信标',
+    'AUTO-GENERATE + deploy beacon via SSH (like CS jump ssh)': '自动生成信标并通过 SSH 部署（类似 CS 的 jump ssh）',
+    'Run a single command on target via SSH': '通过 SSH 在目标上运行单个命令',
+    'Verify SSH connectivity to target': '验证到目标的 SSH 连接',
+    'AUTO-GENERATE + deploy via PsExec (like CS jump psexec64)': '自动生成并通过 PsExec 部署（类似 CS 的 jump psexec64）',
+    'Deploy existing beacon via service creation': '通过创建服务部署现有信标',
+    'Execute command via WMI on remote host': '通过 WMI 在远程主机执行命令',
+    'Execute command via WinRM/PSRemoting': '通过 WinRM/PSRemoting 执行命令',
+    'Create and start remote service with beacon': '创建并启动承载信标的远程服务',
+    'Upload beacon via SMB then execute': '通过 SMB 上传信标并执行',
+    'Enumerate sudo, SUID, writable dirs': '枚举 sudo、SUID 和可写目录',
+    'Exploit sudo misconfiguration (find/vim/awk)': '利用 sudo 错误配置（find/vim/awk）',
+    'Check AlwaysInstallElevated, unquoted paths, weak services': '检查 AlwaysInstallElevated、未加引号的路径和弱服务权限',
+    'List and impersonate available tokens': '列出并模拟可用令牌',
+    'Escalate to SYSTEM via named pipe/service': '通过命名管道/服务提升至 SYSTEM',
+    'Bypass UAC via fodhelper/eventvwr (auto-stages current binary if blank)': '通过 fodhelper/eventvwr 绕过 UAC（留空时自动投放当前二进制文件）',
+    'Add cron job for beacon restart': '添加用于重启信标的 cron 任务',
+    'Add SSH public key for backdoor access': '添加 SSH 公钥用于后门访问',
+    'Create systemd service for persistence': '创建 systemd 服务实现持久化',
+    'Add Run key for user-level persistence': '添加 Run 键实现用户级持久化',
+    'Create scheduled task for SYSTEM persistence': '创建计划任务实现 SYSTEM 持久化',
+    'Install beacon as a Windows service': '将信标安装为 Windows 服务',
+    'WMI event subscription persistence (stealthy)': 'WMI 事件订阅持久化（隐蔽）',
+    'Drop beacon in startup folder': '将信标放入启动文件夹',
+    'Search for passwords, keys, tokens on Linux': '在 Linux 上搜索密码、密钥和令牌',
+    'SAM dump, LSASS, cached creds, DPAPI': 'SAM 转储、LSASS、缓存凭据和 DPAPI',
+    'Request TGS tickets for offline cracking': '请求 TGS 票据以离线破解',
+    'Replicate AD hashes (requires DA)': '复制 AD 哈希（需要域管理员权限）',
+    'Port scan internal subnet from Linux implant': '从 Linux 植入体扫描内部子网端口',
+    'Enumerate domain users, groups, SPNs': '枚举域用户、组和 SPN',
+    'Whoami /all, net sessions, local admins': 'Whoami /all、net sessions 和本地管理员',
+    'Target OS': '目标操作系统',
+    'Architecture': '架构',
+    'Profile Name': '配置名称',
+    'Target Host': '目标主机',
+    'Target Port': '目标端口',
+    'SSH Username': 'SSH 用户名',
+    'SSH Password': 'SSH 密码',
+    'Beacon Path (on Pivot)': '信标路径（Pivot 上）',
+    'Listener C2 URL': '监听器 C2 URL',
+    'Command': '命令',
+    'Admin Username': '管理员用户名',
+    'Admin Password': '管理员密码',
+    'Beacon Path': '信标路径',
+    'Exploit Binary Method': '漏洞利用二进制程序',
+    'Target Username (blank to list tokens)': '目标用户名（留空则列出令牌）',
+    'Saved Implant Profile Name': '已保存的植入体配置名称',
+    'Implant Executable Path (on target)': '植入体可执行文件路径（目标上）',
+    'Cron Entry Line': 'Cron 条目',
+    'SSH Public Key': 'SSH 公钥',
+    'Target System User': '目标系统用户',
+    'Service Name': '服务名称',
+    'Executable Path': '可执行文件路径',
+    'Registry Value Name': '注册表值名称',
+    'Target Binary Path': '目标二进制文件路径',
+    'Task Name Path': '任务名称路径',
+    'Service Executable Path': '服务可执行文件路径',
+    'Payload Executable Path': '载荷可执行文件路径',
+    'Subnet Prefix': '子网前缀',
+    'Space-separated Ports': '以空格分隔的端口',
+    'e.g. my-http-profile': '例如 my-http-profile',
+    'e.g. my-profile': '例如 my-profile',
+    'e.g. DOMAIN\\Administrator': '例如 DOMAIN\\Administrator',
+    'password': '密码',
+    'Command to run': '要运行的命令',
     'No extra parameters needed. Click Preview or Execute to run recipe on': '无需额外参数。点击“预览”或“执行”即可在以下主机运行配方：',
     '[+] Done': '[+] 完成',
     [HELP_EN]: HELP_ZH,
@@ -334,6 +439,7 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^\[beacon\] (?<id>.*?) - (?<host>.*?) \((?<platform>.*?)\) - (?<user>.*?)\n\[info\] Interval: (?<interval>.*?) \| Jitter: (?<jitter>.*?)\n\[info\] Commands are queued and execute on next check-in\.\n\[info\] Type 'help' for available commands\.$/, translation: '[beacon] {id} - {host}（{platform}）- {user}\n[info] 间隔：{interval} | 抖动：{jitter}\n[info] 命令将排队，并在下次回连时执行。\n[info] 输入 help 查看可用命令。' },
     { pattern: /^\[session\] (?<id>.*?) - (?<host>.*?) \((?<platform>.*?)\) - (?<user>.*?)\n\[info\] Interactive session\. Commands execute immediately\.\n\[info\] Type 'help' for available commands\.$/, translation: '[session] {id} - {host}（{platform}）- {user}\n[info] 交互会话，命令立即执行。\n[info] 输入 help 查看可用命令。' },
     { pattern: /^\[\*\] Generating preview for recipe: (?<name>.*)\.\.\.$/, translation: '[*] 正在生成配方预览：{name}…' },
+    { pattern: /^\[\*\] Executing script recipe: (?<name>.*)\.\.\.$/, translation: '[*] 正在执行脚本配方：{name}…' },
     { pattern: /^\[error\] Unknown script: (?<method>.*)$/, translation: '[error] 未知脚本：{method}' },
   ]);
 
@@ -382,14 +488,14 @@ Pivot / 隧道（仅限会话）：
     });
   }
 
-  function isExcluded(element) {
+  function isExcluded(element, selector) {
     return !!(element && element.nodeType === 1 &&
-      ((element.closest && element.closest(excludedSelector)) ||
-        (element.matches && element.matches(excludedSelector))));
+      ((element.closest && element.closest(selector)) ||
+        (element.matches && element.matches(selector))));
   }
 
   function renderText(node) {
-    if (!node || node.nodeType !== 3 || isExcluded(node.parentNode)) return;
+    if (!node || node.nodeType !== 3 || isExcluded(node.parentNode, excludedTextSelector)) return;
     const current = node.nodeValue;
     const cached = textCache.get(node);
     const source = cached && current === cached.emitted ? cached.source : current;
@@ -399,7 +505,7 @@ Pivot / 隧道（仅限会话）：
   }
 
   function renderAttributes(element) {
-    if (!element || element.nodeType !== 1 || isExcluded(element)) return;
+    if (!element || element.nodeType !== 1 || isExcluded(element, excludedAttributeSelector)) return;
     let cache = attributeCache.get(element);
     if (!cache) { cache = {}; attributeCache.set(element, cache); }
     observedAttributes.forEach(name => {
@@ -417,14 +523,12 @@ Pivot / 隧道（仅限会话）：
     if (!root) return;
     if (root.nodeType === 3) { renderText(root); return; }
     if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
-    if (root.nodeType === 1) {
-      if (isExcluded(root)) return;
-      renderAttributes(root);
-    }
+    if (root.nodeType === 1) renderAttributes(root);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
-        if (node.nodeType === 3) return isExcluded(node.parentNode) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
-        return isExcluded(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+        if (node.nodeType === 3) return isExcluded(node.parentNode, excludedTextSelector) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+        if (isExcluded(node, 'script,style,[data-no-i18n],.console-out .out,.console-out .cmd,.shell-out')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
       },
     });
     let node;

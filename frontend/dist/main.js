@@ -736,7 +736,7 @@ function openInteract(kind, obj) {
   document.getElementById('empty-interact')?.remove();
   // Create tab
   const tab = document.createElement('button'); tab.className = 'interact-tab'; tab.dataset.tid = id;
-  tab.innerHTML = `<span>[${kind.slice(0,3)}] ${esc(obj.hostname||obj.id.slice(0,6))}</span><span class="close-x" data-cid="${id}">x</span>`;
+  tab.innerHTML = `<span data-no-i18n>[${kind.slice(0,3)}] ${esc(obj.hostname||obj.id.slice(0,6))}</span><span class="close-x" data-cid="${id}">x</span>`;
   tab.addEventListener('click', e => { if (e.target.dataset.cid) closeTab(e.target.dataset.cid); else activateTab(id); });
   document.getElementById('interact-tabs').appendChild(tab);
 
@@ -842,9 +842,9 @@ function attachConsoleScriptManager(id, kind, obj) {
     filtered.forEach(s => {
       const btn = document.createElement('button');
       btn.className = `csb-recipe-btn ${activeScript && activeScript.method === s.method ? 'active' : ''}`;
-      const attckBadge = s.attck ? `<span class="badge-attck">${esc(s.attck)}</span>` : '';
+      const attckBadge = s.attck ? `<span class="badge-attck" data-no-i18n>${esc(s.attck)}</span>` : '';
       const opsecClass = (s.opsec || 'low').toLowerCase();
-      const opsecBadge = s.opsec ? `<span class="badge-opsec opsec-${opsecClass}">${esc(s.opsec)}</span>` : '';
+      const opsecBadge = s.opsec ? `<span class="badge-opsec opsec-${opsecClass}" data-no-i18n>${esc(s.opsec)}</span>` : '';
       btn.innerHTML = `<span>${esc(s.name)}</span> ${attckBadge} ${opsecBadge}`;
       btn.title = s.description;
       btn.addEventListener('click', () => selectRecipe(s));
@@ -856,9 +856,9 @@ function attachConsoleScriptManager(id, kind, obj) {
     activeScript = s;
     renderRecipes();
 
-    const attckBadge = s.attck ? `<span class="badge-attck">${esc(s.attck)}</span>` : '';
+    const attckBadge = s.attck ? `<span class="badge-attck" data-no-i18n>${esc(s.attck)}</span>` : '';
     const opsecClass = (s.opsec || 'low').toLowerCase();
-    const opsecBadge = s.opsec ? `<span class="badge-opsec opsec-${opsecClass}">${esc(s.opsec)} Noise</span>` : '';
+    const opsecBadge = s.opsec ? `<span class="badge-opsec opsec-${opsecClass}"><span data-no-i18n>${esc(s.opsec)}</span> <span>Noise</span></span>` : '';
     cardTitle.innerHTML = `${esc(s.name)} ${attckBadge} ${opsecBadge}`;
     cardDesc.textContent = s.description;
 
@@ -868,7 +868,7 @@ function attachConsoleScriptManager(id, kind, obj) {
         const field = document.createElement('div');
         let inputHtml = '';
         if (p.type === 'select') {
-          const optsHtml = (p.options || []).map(o => `<option value="${esc(o)}" ${o === p.default ? 'selected' : ''}>${esc(o)}</option>`).join('');
+          const optsHtml = (p.options || []).map(o => `<option value="${esc(o)}" ${o === p.default ? 'selected' : ''} data-no-i18n>${esc(o)}</option>`).join('');
           inputHtml = `<select id="csb-f-${id}-${esc(p.name)}" class="scr-input">${optsHtml}</select>`;
         } else {
           const inputType = p.type === 'password' ? 'password' : (p.type === 'number' ? 'number' : 'text');
@@ -876,11 +876,11 @@ function attachConsoleScriptManager(id, kind, obj) {
           const ph = p.placeholder || '';
           inputHtml = `<input id="csb-f-${id}-${esc(p.name)}" type="${inputType}" class="scr-input" value="${esc(val)}" placeholder="${esc(ph)}" />`;
         }
-        field.innerHTML = `<label style="color:var(--muted);font-size:10.5px;font-weight:600">${esc(p.label).toUpperCase()} ${p.required ? '<span style="color:var(--accent)">*</span>' : ''}</label>${inputHtml}`;
+        field.innerHTML = `<label style="color:var(--muted);font-size:10.5px;font-weight:600;text-transform:uppercase">${esc(p.label)} ${p.required ? '<span style="color:var(--accent)">*</span>' : ''}</label>${inputHtml}`;
         formEl.appendChild(field);
       });
     } else {
-      formEl.innerHTML = `<div style="color:var(--muted);font-size:11px;grid-column:1/-1">No extra parameters needed. Click Preview or Execute to run recipe on <b>${esc(obj.hostname || id.slice(0,8))}</b>.</div>`;
+      formEl.innerHTML = `<div style="color:var(--muted);font-size:11px;grid-column:1/-1">No extra parameters needed. Click Preview or Execute to run recipe on <b data-no-i18n>${esc(obj.hostname || id.slice(0,8))}</b>.</div>`;
     }
 
     cardEl.style.display = 'block';
@@ -906,12 +906,12 @@ function attachConsoleScriptManager(id, kind, obj) {
       const pmap = getParams();
       const res = await App().ScriptPreview(id, activeScript.method, pmap);
       if (res.error) {
-        appendOut(id, `[error] ${res.error}`, 'err');
+        appendOut(id, `[error] ${res.error}`, 'err', true);
       } else {
-        appendOut(id, res.output, 'info');
+        appendOut(id, res.output, 'info', true);
       }
     } catch (e) {
-      appendOut(id, `[error] ${e}`, 'err');
+      appendOut(id, `[error] ${e}`, 'err', true);
     }
     btnPrev.disabled = false;
   });
@@ -922,7 +922,7 @@ function attachConsoleScriptManager(id, kind, obj) {
     const method = activeScript.method;
     const pmap = getParams();
 
-    appendOut(id, `[*] Executing script recipe: ${activeScript.name}...`, 'cmd');
+    appendOut(id, `[*] Executing script recipe: ${activeScript.name}...`, 'pending');
     let result;
     try {
       switch (method) {
@@ -1026,7 +1026,7 @@ function attachConsoleScriptManager(id, kind, obj) {
           result = await App().ScriptWinLocalEnum(id);
           break;
         default:
-          result = { error: 'Unknown script: ' + method };
+          result = { error: 'Unknown script: ' + method, guiError: true };
       }
     } catch (e) {
       result = { error: String(e) };
@@ -1034,9 +1034,9 @@ function attachConsoleScriptManager(id, kind, obj) {
 
     btnExec.disabled = false;
     if (result.error) {
-      appendOut(id, `[error] ${result.error}${result.output ? '\n' + result.output : ''}`, 'err');
+      appendOut(id, `[error] ${result.error}${result.output ? '\n' + result.output : ''}`, 'err', !result.guiError || !!result.output);
     } else {
-      appendOut(id, result.output || '[+] Done', 'ok');
+      appendOut(id, result.output || '[+] Done', 'ok', !!result.output);
     }
   });
 }
@@ -1814,9 +1814,10 @@ function appendImg(id, dataUrl) {
   img.style.cssText = 'max-width:100%;border:1px solid var(--border);border-radius:4px;margin:6px 0;display:block;';
   out.appendChild(img); out.scrollTop = out.scrollHeight;
 }
-function appendOut(id, text, cls) {
+function appendOut(id, text, cls, raw = false) {
   const out = document.getElementById(`cout-${id}`); if (!out) return;
   const s = document.createElement('span'); s.className = cls||'out'; s.textContent = text + '\n';
+  if (raw) s.dataset.noI18n = '';
   out.appendChild(s); out.scrollTop = out.scrollHeight;
 }
 
