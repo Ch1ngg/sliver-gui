@@ -83,6 +83,57 @@ func localizedText(lang, en, zhCN string) string {
 	return en
 }
 
+type connectionError struct {
+	message string
+	cause   error
+}
+
+func (e *connectionError) Error() string { return e.message }
+func (e *connectionError) Unwrap() error { return e.cause }
+
+func localizeConnectionError(lang string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &connectionError{message: localizeConnectionMessage(lang, err.Error()), cause: err}
+}
+
+func localizeConnectionMessage(lang, message string) string {
+	if lang != "zh-CN" {
+		return message
+	}
+	prefixes := []struct {
+		en string
+		zh string
+	}{
+		{"read config", "读取配置失败"},
+		{"parse config", "解析配置失败"},
+		{"load client cert/key", "加载客户端证书/密钥失败"},
+		{"failed to parse teamserver CA certificate", "解析 teamserver CA 证书失败"},
+		{"no server certificate received", "未收到服务器证书"},
+		{"parse server cert", "解析服务器证书失败"},
+		{"server cert verification failed", "服务器证书验证失败"},
+	}
+	for _, prefix := range prefixes {
+		if message == prefix.en {
+			return prefix.zh
+		}
+		if strings.HasPrefix(message, prefix.en+": ") {
+			detail := strings.TrimPrefix(message, prefix.en+": ")
+			return prefix.zh + "：" + localizeConnectionMessage(lang, detail)
+		}
+	}
+	if strings.HasPrefix(message, "dial ") {
+		detail := strings.TrimPrefix(message, "dial ")
+		target, nested, found := strings.Cut(detail, ": ")
+		if found {
+			return "连接 " + target + " 失败：" + localizeConnectionMessage(lang, nested)
+		}
+		return "连接失败：" + detail
+	}
+	return message
+}
+
 func (a *App) uiText(en, zhCN string) string {
 	return localizedText(a.currentLanguage(), en, zhCN)
 }
@@ -169,13 +220,14 @@ type ConnectResult struct {
 }
 
 func (a *App) Connect(configPath string) ConnectResult {
+	lang := a.currentLanguage()
 	cfg, err := sliverclient.LoadConfig(configPath)
 	if err != nil {
-		return ConnectResult{Error: err.Error()}
+		return ConnectResult{Error: localizeConnectionError(lang, err).Error()}
 	}
 	client, err := sliverclient.Connect(*cfg)
 	if err != nil {
-		return ConnectResult{Error: err.Error()}
+		return ConnectResult{Error: localizeConnectionError(lang, err).Error()}
 	}
 	a.mu.Lock()
 	if a.client != nil {
@@ -2726,46 +2778,46 @@ type ServiceView struct {
 }
 
 // serviceStatusLabel maps a Windows SERVICE_STATUS code to a readable label.
-func serviceStatusLabel(code uint32) string {
+func serviceStatusLabel(code uint32, lang string) string {
 	switch code {
 	case 1:
-		return "Stopped"
+		return localizedText(lang, "Stopped", "已停止")
 	case 2:
-		return "StartPending"
+		return localizedText(lang, "StartPending", "正在启动")
 	case 3:
-		return "StopPending"
+		return localizedText(lang, "StopPending", "正在停止")
 	case 4:
-		return "Running"
+		return localizedText(lang, "Running", "正在运行")
 	case 5:
-		return "ContinuePending"
+		return localizedText(lang, "ContinuePending", "正在继续")
 	case 6:
-		return "PausePending"
+		return localizedText(lang, "PausePending", "正在暂停")
 	case 7:
-		return "Paused"
+		return localizedText(lang, "Paused", "已暂停")
 	default:
-		return fmt.Sprintf("Unknown(%d)", code)
+		return localizedText(lang, fmt.Sprintf("Unknown(%d)", code), fmt.Sprintf("未知(%d)", code))
 	}
 }
 
 // serviceStartupLabel maps a Windows service start-type code to a label.
-func serviceStartupLabel(code uint32) string {
+func serviceStartupLabel(code uint32, lang string) string {
 	switch code {
 	case 0:
-		return "Boot"
+		return localizedText(lang, "Boot", "引导")
 	case 1:
-		return "System"
+		return localizedText(lang, "System", "系统")
 	case 2:
-		return "Automatic"
+		return localizedText(lang, "Automatic", "自动")
 	case 3:
-		return "Manual"
+		return localizedText(lang, "Manual", "手动")
 	case 4:
-		return "Disabled"
+		return localizedText(lang, "Disabled", "已禁用")
 	default:
 		return ""
 	}
 }
 
-func serviceView(d *sliverpb.ServiceDetails) ServiceView {
+func serviceView(d *sliverpb.ServiceDetails, lang string) ServiceView {
 	if d == nil {
 		return ServiceView{}
 	}
@@ -2773,8 +2825,8 @@ func serviceView(d *sliverpb.ServiceDetails) ServiceView {
 		Name:        d.Name,
 		DisplayName: d.DisplayName,
 		Description: d.Description,
-		Status:      serviceStatusLabel(d.Status),
-		StartupType: serviceStartupLabel(d.StartupType),
+		Status:      serviceStatusLabel(d.Status, lang),
+		StartupType: serviceStartupLabel(d.StartupType, lang),
 		BinPath:     d.BinPath,
 		Account:     d.Account,
 	}
@@ -2797,8 +2849,9 @@ func (a *App) ListServices(sessionID string) ([]ServiceView, error) {
 		return nil, fmt.Errorf("%s", resp.Error)
 	}
 	out := make([]ServiceView, 0, len(resp.Details))
+	lang := a.currentLanguage()
 	for _, d := range resp.Details {
-		out = append(out, serviceView(d))
+		out = append(out, serviceView(d, lang))
 	}
 	return out, nil
 }

@@ -240,7 +240,7 @@ func (a *App) ServiceDetail(sessionID, hostname, name string) (ServiceView, erro
 	if err != nil {
 		return ServiceView{}, err
 	}
-	return serviceView(resp.Detail), nil
+	return serviceView(resp.Detail, a.currentLanguage()), nil
 }
 
 // StartServiceByName starts an existing service by name (Sliver `services start`).

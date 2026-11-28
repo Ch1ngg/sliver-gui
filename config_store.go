@@ -100,9 +100,11 @@ func (a *App) ListSavedConfigs() []SavedConfig {
 // ImportConfig validates a .cfg and copies it into the app-managed store so it
 // persists and shows up in ListSavedConfigs. Returns the stored entry.
 func (a *App) ImportConfig(srcPath string) (SavedConfig, error) {
+	lang := a.currentLanguage()
 	cfg, err := sliverclient.LoadConfig(srcPath)
 	if err != nil {
-		return SavedConfig{}, fmt.Errorf("%s: %w", a.uiText("invalid operator config", "操作员配置无效"), err)
+		prefix := localizedText(lang, "invalid operator config", "操作员配置无效")
+		return SavedConfig{}, fmt.Errorf("%s: %w", prefix, localizeConnectionError(lang, err))
 	}
 	dir, err := guiConfigDir()
 	if err != nil {

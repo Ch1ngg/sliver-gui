@@ -1,4 +1,5 @@
 const App = () => window.go.main.App;
+const languageSynced = () => window.SliverI18n?.whenLanguageSynced?.() || Promise.resolve();
 let selectedConfigPath = null, pollTimer = null, activeCtxAgent = null;
 let lastConfigPath = null, reconnectTimer = null, reconnecting = false;
 let teamserverLabel = 'teamserver';
@@ -189,6 +190,7 @@ document.getElementById('remove-config-btn').addEventListener('click', async () 
 });
 
 document.getElementById('pick-config-btn').addEventListener('click', async () => {
+  await languageSynced();
   const path = await App().PickConfigFile().catch(() => null);
   if (!path) return;
   // Persist the picked config into the app store so it survives restarts, then
@@ -1262,6 +1264,7 @@ async function dispatchCmd(kind, id, raw) {
     case 'download': {
       if (!args[0]) return appendOut(id, 'usage: download <remote> [local]   (no local path → save dialog)', 'err');
       // Two args = CLI style download to a specific local path; one arg = save dialog.
+      if (args.length < 2) await languageSynced();
       const r = args.length >= 2
         ? await App().DownloadFileTo(id, args[0], args[1])
         : await App().DownloadFile(id, args[0]);
@@ -1269,6 +1272,7 @@ async function dispatchCmd(kind, id, raw) {
     }
     case 'upload': {
       // upload <local> <remote> (CLI) | upload [remote] (open dialog for local)
+      if (args.length < 2) await languageSynced();
       const r = args.length >= 2
         ? await App().UploadFileFrom(id, args[0], args[1])
         : await App().UploadFile(id, args[0] || '');
@@ -1325,6 +1329,7 @@ async function dispatchCmd(kind, id, raw) {
     case 'execute-assembly': {
       // execute-assembly <local-path> [assembly args]   (no path = file dialog)
       appendOut(id, args.length ? `[*] running ${args[0]}...` : '[*] no path given — opening file dialog...', 'pending');
+      await languageSynced();
       const r = await App().ExecuteAssembly(id, args[0] || '', args.slice(1).join(' '));
       if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
       if (r.output && r.output.trim()) return appendOut(id, r.output.trimEnd(), 'out', true);
@@ -1333,6 +1338,7 @@ async function dispatchCmd(kind, id, raw) {
     case 'sideload': {
       // sideload <local-path> [args]   (no path = file dialog)
       appendOut(id, args.length ? `[*] sideloading ${args[0]}...` : '[*] no path given — opening file dialog...', 'pending');
+      await languageSynced();
       const r = await App().Sideload(id, args[0] || '', args.slice(1).join(' '), '');
       if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
       return r.output ? appendOut(id, r.output, 'out', true) : appendOut(id, '[+] done', 'ok');
@@ -1487,6 +1493,7 @@ async function dispatchCmd(kind, id, raw) {
       if (sub === 'write') { await App().RegistryWriteValue(id, args[1], args[2], args[3], args.slice(4).join(' ')); return appendOut(id, '[+] value written', 'ok'); }
       if (sub === 'read-hive') {
         if (!args[1]) return appendOut(id, 'usage: reg read-hive <ROOT_HIVE> [requested_hive]', 'err');
+        await languageSynced();
         const p = await App().RegistryReadHiveExport(id, args[1], args[2]||'');
         return appendOut(id, `[+] hive saved to ${p}`, 'ok');
       }
@@ -1534,6 +1541,7 @@ async function dispatchCmd(kind, id, raw) {
     case 'procdump': {
       if (!args[0]) return appendOut(id, 'usage: procdump <pid>', 'err');
       appendOut(id, '[*] dumping process memory...', 'pending');
+      await languageSynced();
       const r = await App().ProcessDump(id, parseInt(args[0]));
       return appendOut(id, r.error ? `[error] ${r.error}` : `[+] dumped ${fmtSize(r.bytes)} -> ${r.path}`, r.error?'err':'ok');
     }
@@ -1626,6 +1634,7 @@ async function dispatchCmd(kind, id, raw) {
     case 'execute-shellcode': {
       // execute-shellcode <local-path> [pid]   (no path = file dialog)
       appendOut(id, args.length ? `[*] injecting ${args[0]}...` : '[*] no path given — opening file dialog...', 'pending');
+      await languageSynced();
       const r = await App().ExecuteShellcode(id, args[0] || '', parseInt(args[1])||0);
       if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
       return r.output ? appendOut(id, r.output, 'out', true) : appendOut(id, '[+] done', 'ok');
@@ -1633,6 +1642,7 @@ async function dispatchCmd(kind, id, raw) {
     case 'spawndll': {
       // spawndll <local-path> [args]   (no path = file dialog)
       appendOut(id, args.length ? `[*] spawning ${args[0]}...` : '[*] no path given — opening file dialog...', 'pending');
+      await languageSynced();
       const r = await App().SpawnDll(id, args[0] || '', args.slice(1).join(' '), '');
       if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
       return r.output ? appendOut(id, r.output, 'out', true) : appendOut(id, '[+] done', 'ok');
@@ -2277,9 +2287,9 @@ function pinScripts() {
     const dockContent = document.getElementById('scripts-dock-content');
     if (modalBody && dockContent) {
       const language = window.SliverI18n ? window.SliverI18n.getLanguage() : 'en';
-      if (window.SliverI18n) window.SliverI18n.setLanguage('en');
+      if (window.SliverI18n) window.SliverI18n.setLanguage('en', { syncBackend:false });
       dockContent.innerHTML = modalBody.innerHTML;
-      if (window.SliverI18n) window.SliverI18n.setLanguage(language);
+      if (window.SliverI18n) window.SliverI18n.setLanguage(language, { syncBackend:false });
       hideModal();
     }
   });
@@ -2527,11 +2537,13 @@ async function runServerCmd(raw) {
       case 'wg-unique-ip': { const ip = await App().GenerateUniqueWGIP(); return appendServer(`[+] unique WG IP: ${ip}`, 'info'); }
       case 'dll2shellcode': case 'srdi': {
         if (args.length < 2) return appendServer('usage: dll2shellcode <local.dll> <function> [args]', 'err');
+        await languageSynced();
         const p = await App().ConvertDLLToShellcode(args[0], args[1], args.slice(2).join(' '));
         return appendServer(`[+] shellcode saved to ${p}`, 'info');
       }
       case 'shellcode-encode': {
         if (!args[0]) return appendServer('usage: shellcode-encode <local.bin> [arch=amd64] [iterations=1]', 'err');
+        await languageSynced();
         const p = await App().EncodeShellcode(args[0], args[1]||'amd64', parseInt(args[2])||1);
         return appendServer(`[+] encoded shellcode saved to ${p}`, 'info');
       }
@@ -2568,7 +2580,7 @@ async function runServerCmd(raw) {
         c.forEach(x => o += `${(x.username||'').slice(0,20).padEnd(21)}${x.plaintext || x.hash || ''}\n`);
         return appendServer(o.trimEnd(), 'info');
       }
-      case 'regenerate': { if (!args[0]) return appendServer('usage: regenerate <build-name>', 'err'); const r = await App().RegenerateBuild(args[0]); return appendServer(r.error ? `[error] ${r.error}` : `[+] saved ${r.path} (${fmtSize(r.bytes)})`, r.error?'err':'info'); }
+      case 'regenerate': { if (!args[0]) return appendServer('usage: regenerate <build-name>', 'err'); await languageSynced(); const r = await App().RegenerateBuild(args[0]); return appendServer(r.error ? `[error] ${r.error}` : `[+] saved ${r.path} (${fmtSize(r.bytes)})`, r.error?'err':'info'); }
       case 'websites': {
         if (args[0] === 'rm') { await App().RemoveWebsite(args[1]); return appendServer(`[+] website ${args[1]} removed`, 'info'); }
         const w = await App().ListWebsites(); if (!w.length) return appendServer('no websites', 'info');
@@ -2662,6 +2674,7 @@ async function refreshLootList() {
   el.innerHTML = loot.map(l => `<div style="padding:4px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1" data-no-i18n>${esc(l.name)}</span><span style="color:var(--muted)" data-no-i18n>${esc(l.type)}</span><span style="color:var(--muted);font-family:var(--mono)" data-no-i18n>${esc(l.id.slice(0,10))}</span><button class="btn small" onclick="lootDownload('${esc(l.id)}')">Download</button><button class="btn small danger" onclick="App().DeleteLoot('${esc(l.id)}').then(refreshLootList)">Del</button></div>`).join('');
 }
 async function lootDownload(lootID) {
+  await languageSynced();
   const r = await App().DownloadLoot(lootID).catch(e => ({ error: String(e) }));
   toast(r.error ? 'err' : 'ok', r.error ? `Loot download failed: ${r.error}` : `Saved to ${r.path}`);
 }
@@ -2726,6 +2739,7 @@ async function deleteBuild(name) {
     .catch(e => toast('err', 'Delete failed: ' + e));
 }
 async function buildRegen(name) {
+  await languageSynced();
   const r = await App().RegenerateBuild(name).catch(e => ({ error: String(e) }));
   toast(r.error ? 'err' : 'ok', r.error ? `Regenerate failed: ${r.error}` : `Saved to ${r.path}`);
 }
@@ -3461,6 +3475,7 @@ async function openIOCPanel() {
 
 // ── Export Report ────────────────────────────────────────────────────────────
 async function exportReport() {
+  await languageSynced();
   const report = await App().GenerateReport().catch(e => '# Error generating report\n\n' + e);
   const html = `<div style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">

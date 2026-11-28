@@ -13,6 +13,8 @@ window.SliverI18n = (() => {
   let language = 'en';
   let observer = null;
   let initialized = false;
+  let backendSyncQueue = Promise.resolve();
+  let backendSyncVersion = 0;
 
   try {
     language = localStorage.getItem(STORAGE_KEY) === 'zh-CN' ? 'zh-CN' : 'en';
@@ -1000,12 +1002,13 @@ Pivot / 隧道（仅限会话）：
     'session not found': '未找到会话',
   });
 
-  function appError(pattern, translateBody) {
+  function appError(pattern, translateBody, nestedOnly = false) {
     const source = pattern.source.startsWith('^') ? pattern.source.slice(1) : pattern.source;
     const rule = {
-      pattern: new RegExp(`^(?<prefix>\\[(?:error|ERROR|!)\\] )?${source}`, pattern.flags),
+      pattern: new RegExp(`^(?<prefix>\\[(?:error|ERROR|!)\\] |Error: )?${source}`, pattern.flags),
+      nestedOnly,
       translation: match => {
-        const prefix = match.groups.prefix === '[!] ' ? '[!] ' : match.groups.prefix ? '[错误] ' : '';
+        const prefix = match.groups.prefix === '[!] ' ? '[!] ' : match.groups.prefix === 'Error: ' ? '错误：' : match.groups.prefix ? '[错误] ' : '';
         return prefix + translateBody(match);
       },
     };
@@ -1078,7 +1081,6 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^Download: use 'download (?<path>[\s\S]*)' in the session console$/, translation: "下载：请在会话控制台中使用 'download {path}'" },
     { pattern: /^Delete '(?<name>[\s\S]*)'\?$/, translation: "删除 '{name}'？" },
     { pattern: /^Deleted: (?<name>[\s\S]*)$/, translation: '已删除：{name}' },
-    { pattern: /^Error: (?<error>[\s\S]*)$/, translation: '错误：{error}' },
     { pattern: /^(?<count>\d+) items$/, translation: '{count} 项' },
     { pattern: /^(?<dirs>\d+) folders, (?<files>\d+) files$/, translation: '{dirs} 个文件夹，{files} 个文件' },
     { pattern: /^⚙️ Procs: (?<id>.*)$/, translation: '⚙️ 进程：{id}' },
@@ -1091,23 +1093,33 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^(?<count>\d+) IOC\(s\) tracked$/, translation: '已跟踪 {count} 个 IOC' },
     { pattern: /^# Error generating report\n\n(?<error>[\s\S]*)$/, translation: '# 生成报告时出错\n\n{error}' },
     { pattern: /^Loaded: (?<name>[\s\S]*)$/, translation: '已加载：{name}' },
-    { pattern: /^file dialog error: (?<error>[\s\S]*)$/, translation: '文件对话框错误：{error}' },
-    { pattern: /^decode: (?<error>[\s\S]*)$/, translation: '解码失败：{error}' },
-    { pattern: /^read local file: (?<error>[\s\S]*)$/, translation: '读取本地文件失败：{error}' },
-    { pattern: /^write local file: (?<error>[\s\S]*)$/, translation: '写入本地文件失败：{error}' },
-    { pattern: /^no stored build for (?<name>[\s\S]*)$/, translation: '没有已保存的构建 {name}' },
-    { pattern: /^(?<path>[\s\S]*?) is a directory — loot a single file$/, translation: '{path} 是目录，请仅收集单个文件' },
-    { pattern: /^(?<path>[\s\S]*?) is a directory$/, translation: '{path} 是目录' },
-    { pattern: /^profile (?<name>.*?) has no config$/, translation: '配置 {name} 没有配置内容' },
-    { pattern: /^profile (?<name>.*?) has no C2 URL$/, translation: '配置 {name} 没有 C2 URL' },
-    { pattern: /^implant profile (?<name>.*?) not found — create one in the Profiles panel first$/, translation: '未找到植入体配置 {name}，请先在“配置”面板中创建' },
-    { pattern: /^invalid profile JSON: (?<error>[\s\S]*)$/, translation: '配置 JSON 无效：{error}' },
-    { pattern: /^a C2 URL is required \(select a listener or enter one\)$/, translation: 'C2 URL 不能为空（请选择监听器或手动输入）' },
-    { pattern: /^a build named (?<name>.*?) already exists — delete it in the Builds panel or choose another name$/, translation: '同名构建 {name} 已存在 — 请在“构建”面板中删除，或选择其他名称' },
-    { pattern: /^build name keeps colliding after several tries — the teamserver may derive the build name from the config; delete old builds in the Builds panel and retry: (?<error>[\s\S]*)$/, translation: '构建名称多次冲突，teamserver 可能根据配置生成名称；请在“构建”面板中删除旧构建后重试：{error}' },
+    appError(/^file dialog error: (?<error>[\s\S]*)$/, match => `文件对话框错误：${match.groups.error}`),
+    appError(/^decode: (?<error>[\s\S]*)$/, match => `解码失败：${match.groups.error}`),
+    appError(/^read local file: (?<error>[\s\S]*)$/, match => `读取本地文件失败：${match.groups.error}`),
+    appError(/^write local file: (?<error>[\s\S]*)$/, match => `写入本地文件失败：${match.groups.error}`),
+    appError(/^no stored build for (?<name>[\s\S]*)$/, match => `没有已保存的构建 ${match.groups.name}`),
+    appError(/^(?<path>[\s\S]*?) is a directory — loot a single file$/, match => `${match.groups.path} 是目录，请仅收集单个文件`),
+    appError(/^(?<path>[\s\S]*?) is a directory$/, match => `${match.groups.path} 是目录`),
+    appError(/^profile (?<name>.*?) has no config$/, match => `配置 ${match.groups.name} 没有配置内容`),
+    appError(/^profile (?<name>.*?) has no C2 URL$/, match => `配置 ${match.groups.name} 没有 C2 URL`),
+    appError(/^implant profile (?<name>.*?) not found — create one in the Profiles panel first$/, match => `未找到植入体配置 ${match.groups.name}，请先在“配置”面板中创建`),
+    appError(/^invalid profile JSON: (?<error>[\s\S]*)$/, match => `配置 JSON 无效：${translateApplicationError(match.groups.error)}`),
+    appError(/^a C2 URL is required \(select a listener or enter one\)$/, () => 'C2 URL 不能为空（请选择监听器或手动输入）'),
+    appError(/^a build named (?<name>.*?) already exists — delete it in the Builds panel or choose another name$/, match => `同名构建 ${match.groups.name} 已存在 — 请在“构建”面板中删除，或选择其他名称`),
+    appError(/^build name keeps colliding after several tries — the teamserver may derive the build name from the config; delete old builds in the Builds panel and retry: (?<error>[\s\S]*)$/, match => `构建名称多次冲突，teamserver 可能根据配置生成名称；请在“构建”面板中删除旧构建后重试：${match.groups.error}`),
 
     // Application-owned binding errors. Optional console prefixes are handled
     // here before the generic raw-error wrappers below.
+    appError(/^application context not initialized$/, () => '应用上下文尚未初始化'),
+    appError(/^save cancelled$/, () => '已取消保存'),
+    appError(/^upload cancelled$/, () => '已取消上传'),
+    appError(/^selection cancelled$/, () => '已取消选择'),
+    appError(/^not connected to a teamserver$/, () => '尚未连接到 teamserver'),
+    appError(/^this loot item has no file content$/, () => '此战利品条目没有文件内容'),
+    appError(/^server returned an empty build$/, () => '服务器返回了空构建'),
+    appError(/^profile name is required$/, () => '配置名称不能为空'),
+    appError(/^a C2 URL is required$/, () => 'C2 URL 不能为空'),
+    appError(/^profile must have a "name"$/, () => '配置必须包含 "name" 字段'),
     appError(/^a SOCKS5 proxy is already running for this session$/, () => '此会话已在运行 SOCKS5 代理'),
     appError(/^no SOCKS5 proxy running for this session$/, () => '此会话没有正在运行的 SOCKS5 代理'),
     appError(/^listen on 127\.0\.0\.1:(?<port>\d+): (?<error>[\s\S]*)$/, match => `监听 127.0.0.1:${match.groups.port} 失败：${match.groups.error}`),
@@ -1136,17 +1148,17 @@ Pivot / 隧道（仅限会话）：
     appError(/^asset download returned HTTP (?<status>\d+)$/, match => `资产下载返回 HTTP ${match.groups.status}`),
     appError(/^create install dir: (?<error>[\s\S]*)$/, match => `创建安装目录失败：${match.groups.error}`),
     appError(/^extract package: (?<error>[\s\S]*)$/, match => `解压软件包失败：${translateApplicationError(match.groups.error)}`),
-    appError(/^gzip reader: (?<error>[\s\S]*)$/, match => `读取 gzip 失败：${match.groups.error}`),
-    appError(/^tar read: (?<error>[\s\S]*)$/, match => `读取 tar 失败：${match.groups.error}`),
-    appError(/^zip-slip detected: (?<path>[\s\S]*)$/, match => `检测到 zip-slip：${match.groups.path}`),
-    appError(/^mkdir parent (?<details>[\s\S]*)$/, match => `创建父目录失败：${match.groups.details}`),
-    appError(/^mkdir (?<details>[\s\S]*)$/, match => `创建目录失败：${match.groups.details}`),
-    appError(/^create (?<details>[\s\S]*)$/, match => `创建失败：${match.groups.details}`),
-    appError(/^write (?<details>[\s\S]*)$/, match => `写入失败：${match.groups.details}`),
+    appError(/^gzip reader: (?<error>[\s\S]*)$/, match => `读取 gzip 失败：${match.groups.error}`, true),
+    appError(/^tar read: (?<error>[\s\S]*)$/, match => `读取 tar 失败：${match.groups.error}`, true),
+    appError(/^zip-slip detected: (?<path>[\s\S]*)$/, match => `检测到 zip-slip：${match.groups.path}`, true),
+    appError(/^mkdir parent (?<details>[\s\S]*)$/, match => `创建父目录失败：${match.groups.details}`, true),
+    appError(/^mkdir (?<details>[\s\S]*)$/, match => `创建目录失败：${match.groups.details}`, true),
+    appError(/^create (?<details>[\s\S]*)$/, match => `创建失败：${match.groups.details}`, true),
+    appError(/^write (?<details>[\s\S]*)$/, match => `写入失败：${match.groups.details}`, true),
 
-    appError(/^parse manifest: (?<error>[\s\S]*)$/, match => `解析扩展清单失败：${match.groups.error}`),
-    appError(/^read (?<details>[\s\S]*)$/, match => `读取文件失败：${match.groups.details}`),
-    appError(/^extension file is empty: (?<path>[\s\S]*)$/, match => `扩展文件为空：${match.groups.path}`),
+    appError(/^parse manifest: (?<error>[\s\S]*)$/, match => `解析扩展清单失败：${match.groups.error}`, true),
+    appError(/^read (?<details>[\s\S]*)$/, match => `读取文件失败：${match.groups.details}`, true),
+    appError(/^extension file is empty: (?<path>[\s\S]*)$/, match => `扩展文件为空：${match.groups.path}`, true),
     appError(/^no extensions installed \((?<dir>[\s\S]*)\)$/, match => `尚未安装扩展（${match.groups.dir}）`),
     appError(/^extension command (?<command>.*?) not found in (?<dir>[\s\S]*)$/, match => `在 ${match.groups.dir} 中未找到扩展命令 ${match.groups.command}`),
     appError(/^missing required argument (?<name>.*?) \((?<type>[^)]*)\)$/, match => `缺少必需参数 ${match.groups.name}（${match.groups.type}）`),
@@ -1157,13 +1169,14 @@ Pivot / 隧道（仅限会话）：
     appError(/^register extension: (?<error>[\s\S]*)$/, match => `注册扩展失败：${translateApplicationError(match.groups.error)}`),
     appError(/^BOF (?<name>.*?) has no depends_on \(coff-loader\) in its manifest$/, match => `BOF ${match.groups.name} 的清单中没有 depends_on（coff-loader）`),
     appError(/^load dependency (?<name>.*?): (?<error>[\s\S]*)$/, match => `加载依赖 ${match.groups.name} 失败：${translateApplicationError(match.groups.error)}`),
-    appError(/^dependency (?<name>.*?) not installed \((?<path>[\s\S]*)\)$/, match => `依赖 ${match.groups.name} 尚未安装（${match.groups.path}）`),
-    appError(/^dependency (?<name>.*?) has no commands$/, match => `依赖 ${match.groups.name} 没有命令`),
-    appError(/^dependency (?<name>.*?) has no binary for (?<goos>[^/]+)\/(?<goarch>[\s\S]*)$/, match => `依赖 ${match.groups.name} 没有适用于 ${match.groups.goos}/${match.groups.goarch} 的二进制文件`),
+    appError(/^dependency (?<name>.*?) not installed \((?<path>[\s\S]*)\)$/, match => `依赖 ${match.groups.name} 尚未安装（${match.groups.path}）`, true),
+    appError(/^dependency (?<name>.*?) has no commands$/, match => `依赖 ${match.groups.name} 没有命令`, true),
+    appError(/^dependency (?<name>.*?) has no binary for (?<goos>[^/]+)\/(?<goarch>[\s\S]*)$/, match => `依赖 ${match.groups.name} 没有适用于 ${match.groups.goos}/${match.groups.goarch} 的二进制文件`, true),
     appError(/^session not found$/, () => '未找到会话'),
     appError(/^shell (?<id>[\s\S]*?) not found$/, match => `未找到 shell ${match.groups.id}`),
 
     // Generic GUI wrappers last: unmatched backend/server text stays verbatim.
+    { pattern: /^Error: (?<error>[\s\S]*)$/, translation: '错误：{error}' },
     { pattern: /^\[error\] (?<error>[\s\S]*)$/, translation: '[错误] {error}' },
     { pattern: /^\[ERROR\] (?<error>[\s\S]*)$/, translation: '[错误] {error}' },
   ]);
@@ -1208,7 +1221,7 @@ Pivot / 隧道（仅限会话）：
     entries.forEach(entry => {
       if (entry && entry.pattern instanceof RegExp &&
           (typeof entry.translation === 'string' || typeof entry.translation === 'function')) {
-        patterns.push(entry);
+        if (!entry.nestedOnly) patterns.push(entry);
       }
     });
   }
@@ -1264,23 +1277,27 @@ Pivot / 隧道（仅限会话）：
   }
 
   function syncBackendLanguage() {
-    try {
+    const requested = language;
+    const version = ++backendSyncVersion;
+    backendSyncQueue = backendSyncQueue.catch(() => {}).then(async () => {
+      if (version !== backendSyncVersion) return;
       const setBackendLanguage = window.go?.main?.App?.SetLanguage;
       if (typeof setBackendLanguage !== 'function') return;
-      const result = setBackendLanguage.call(window.go.main.App, language);
-      if (result && typeof result.catch === 'function') result.catch(() => {});
-    } catch (e) {}
+      await setBackendLanguage.call(window.go.main.App, requested);
+    }).catch(() => {});
+    return backendSyncQueue;
   }
 
-  function setLanguage(next) {
-    if (next !== 'en' && next !== 'zh-CN') return;
+  function setLanguage(next, options = {}) {
+    if (next !== 'en' && next !== 'zh-CN') return backendSyncQueue;
     language = next;
     try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
-    syncBackendLanguage();
+    const synced = options.syncBackend === false ? backendSyncQueue : syncBackendLanguage();
     if (document.documentElement) document.documentElement.lang = next;
     const selector = document.getElementById('language-selector');
     if (selector) selector.value = next;
     scan(document);
+    return synced;
   }
 
   function init() {
@@ -1313,5 +1330,5 @@ Pivot / 隧道（仅限会话）：
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 
-  return { getLanguage: () => language, setLanguage, translate, addTranslations, addPatterns };
+  return { getLanguage: () => language, setLanguage, whenLanguageSynced: () => backendSyncQueue, translate, addTranslations, addPatterns };
 })();
