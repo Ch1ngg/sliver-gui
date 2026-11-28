@@ -1185,7 +1185,7 @@ async function runAgentCmd(kind, id, inp, hist) {
   try {
     await dispatchCmd(kind, id, raw);
   } catch (e) {
-    appendOut(id, `[error] ${e}`, 'err');
+    appendOut(id, `[error] ${e}`, 'err', true);
   } finally {
     inp.disabled = false; inp.focus();
   }
