@@ -1540,11 +1540,18 @@ async function dispatchCmd(kind, id, raw) {
     case 'extensions': case 'ext-list': {
       const installed = await App().ListInstalledExtensions().catch(() => []);
       const loaded = await App().ListImplantExtensions(id).catch(() => []);
-      let out = 'INSTALLED COMMANDS  (run with:  ext <command> [args...])\n';
-      if (!installed.length) out += '  (none installed — use the Sliver CLI: armory install <name>)\n';
-      installed.forEach(e => out += `  ${(e.command||'').padEnd(20)}${e.isBof?'[BOF] ':'      '}${e.args||''}${e.help?('  — '+e.help):''}\n`);
-      out += `\nLOADED IN THIS IMPLANT:  ${loaded && loaded.length ? loaded.join(', ') : '(none yet)'}`;
-      return appendOut(id, out, 'info');
+      appendOut(id, 'INSTALLED COMMANDS  (run with:  ext <command> [args...])', 'info');
+      if (!installed.length) {
+        appendOut(id, '  (none installed — use the Sliver CLI: armory install <name>)', 'info');
+      } else {
+        let installedOut = '';
+        installed.forEach(e => { installedOut += `  ${(e.command||'').padEnd(20)}${e.isBof?'[BOF] ':'      '}${e.args||''}${e.help?('  — '+e.help):''}\n`; });
+        appendOut(id, installedOut.trimEnd(), 'out', true);
+      }
+      appendOut(id, '\nLOADED IN THIS IMPLANT:', 'info');
+      return loaded && loaded.length
+        ? appendOut(id, loaded.join(', '), 'out', true)
+        : appendOut(id, '(none yet)', 'info');
     }
     case 'ext': {
       if (!args[0]) return appendOut(id, 'usage: ext <command> [args...]   (list them with: extensions)', 'err');

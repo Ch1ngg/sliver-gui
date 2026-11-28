@@ -7,7 +7,7 @@ window.SliverI18n = (() => {
   const textCache = new WeakMap();
   const attributeCache = new WeakMap();
   const observedAttributes = ['placeholder', 'title', 'aria-label'];
-  const excludedTextSelector = 'script,style,code,.console-prompt,.console-out .out,.console-out .cmd,[data-no-i18n],#operator-tag,#config-path,#saved-config-select option,.event-detail,.event-type,#agents-body td:nth-child(n+2):nth-child(-n+9),.gnode text:nth-of-type(-n+2)';
+  const excludedTextSelector = 'script,style,code,.console-prompt,.console-out .out,.console-out .cmd,[data-no-i18n],#notes-area,#operator-tag,#config-path,#saved-config-select option,.event-detail,.event-type,#agents-body td:nth-child(n+2):nth-child(-n+9),.gnode text:nth-of-type(-n+2)';
   const excludedAttributeSelector = 'script,style,code,[data-no-i18n],#saved-config-select option,.csb-form-grid select option';
   let language = 'en';
   let observer = null;
@@ -600,8 +600,10 @@ Pivot / 隧道（仅限会话）：
     '(no interfaces)': '（没有网络接口）',
     'usage: procdump <pid>': '用法：procdump <pid>',
     '[*] dumping process memory...': '[*] 正在转储进程内存…',
-    '  (none installed — use the Sliver CLI: armory install <name>)': '  （尚未安装 — 请使用 Sliver CLI：armory install <name>）',
+    'INSTALLED COMMANDS  (run with:  ext <command> [args...])': '已安装命令（运行方式：ext <command> [args...]）',
+    '(none installed — use the Sliver CLI: armory install <name>)': '（尚未安装 — 请使用 Sliver CLI：armory install <name>）',
     '(none yet)': '（暂无）',
+    'LOADED IN THIS IMPLANT:': '此植入体已加载：',
     'usage: ext <command> [args...]   (list them with: extensions)': '用法：ext <command> [args...]（使用 extensions 列出扩展）',
     '[+] executed (no output)': '[+] 已执行（无输出）',
     'usage: backdoor <remote_pe_path> <profile>': '用法：backdoor <remote_pe_path> <profile>',
@@ -734,7 +736,6 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^ID            TYPE        NAME(?:\n(?<rows>[\s\S]*))?$/, translation: match => `ID            类型        名称${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
     { pattern: /^ID        State       Created   Completed  Description\n--------  ----------  --------  ---------  -----------(?:\n(?<rows>[\s\S]*))?$/, translation: match => `ID        状态        创建时间  完成时间   描述\n--------  ----------  --------  ---------  -----------${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
     { pattern: /^Process: (?<process>.*?)   Integrity: (?<integrity>.*?)\n\nPRIVILEGE                          ENABLED\n(?<rows>[\s\S]*)$/, translation: match => `进程：${match.groups.process}   完整性：${match.groups.integrity}\n\n权限                              已启用\n${match.groups.rows}`.replace(/yes(?=\n|$)/g, '是').replace(/no(?=\n|$)/g, '否') },
-    { pattern: /^INSTALLED COMMANDS  \(run with:  ext <command> \[args\.\.\.\]\)\n(?<body>[\s\S]*)$/, translation: match => `已安装命令（运行方式：ext <command> [args...]）\n${match.groups.body}`.replace('  (none installed — use the Sliver CLI: armory install <name>)', '  （尚未安装 — 请使用 Sliver CLI：armory install <name>）').replace(/LOADED IN THIS IMPLANT:/, '此植入体已加载：').replace('(none yet)', '（暂无）') },
 
     // Shell, Script Manager, Notes.
     { pattern: /^\[error\] could not start shell: (?<error>[\s\S]*)$/, translation: '[error] 无法启动 shell：{error}' },
@@ -752,7 +753,7 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^ID           HOST                 USER                 INTERVAL(?:\n(?<rows>[\s\S]*))?$/, translation: match => `ID           主机                 用户                 回连间隔${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
     { pattern: /^\[\+\] job (?<id>.*?) killed$/, translation: '[+] 作业 {id} 已终止' },
     { pattern: /^ID    NAME       PROTO   PORT(?:\n(?<rows>[\s\S]*))?$/, translation: match => `ID    名称       协议    端口${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
-    { pattern: /^(?<operators>(?:\[(?:online|offline)\] .*(?:\n|$))+)$/, translation: match => match.groups.operators.replace(/\[online\]/g, '[在线]').replace(/\[offline\]/g, '[离线]').replace(/\n$/, '') },
+    { pattern: /^(?<operators>(?:\[(?:online|offline)\] .*(?:\n|$))+)$/, translation: match => match.groups.operators.replace(/^\[online\](?= )/gm, '[在线]').replace(/^\[offline\](?= )/gm, '[离线]').replace(/\n$/, '') },
     { pattern: /^no session\/beacon matching (?<prefix>.*)$/, translation: '没有匹配 {prefix} 的会话/信标' },
     { pattern: /^\[\+\] interacting with (?<host>.*)$/, translation: '[+] 正在与 {host} 交互' },
     { pattern: /^\[\+\] mTLS listener started on :(?<port>.*)$/, translation: '[+] mTLS 监听器已在 :{port} 上启动' },
