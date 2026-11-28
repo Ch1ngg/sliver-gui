@@ -7,8 +7,8 @@ window.SliverI18n = (() => {
   const textCache = new WeakMap();
   const attributeCache = new WeakMap();
   const observedAttributes = ['placeholder', 'title', 'aria-label'];
-  const excludedTextSelector = 'script,style,code,pre,.shell-out,.console-prompt,.console-out .out,.console-out .cmd,[data-no-i18n],#operator-tag,#config-path,#saved-config-select option,.event-detail,.event-type,#agents-body td:nth-child(n+2):nth-child(-n+9),.gnode text:nth-of-type(-n+2)';
-  const excludedAttributeSelector = 'script,style,code,pre,[data-no-i18n],#saved-config-select option,.csb-form-grid select option';
+  const excludedTextSelector = 'script,style,code,.console-prompt,.console-out .out,.console-out .cmd,[data-no-i18n],#operator-tag,#config-path,#saved-config-select option,.event-detail,.event-type,#agents-body td:nth-child(n+2):nth-child(-n+9),.gnode text:nth-of-type(-n+2)';
+  const excludedAttributeSelector = 'script,style,code,[data-no-i18n],#saved-config-select option,.csb-form-grid select option';
   let language = 'en';
   let observer = null;
   let initialized = false;
@@ -222,6 +222,104 @@ Pivot / 隧道（仅限会话）：
     profiles new --mtls 10.10.10.1:8443 --os windows --arch amd64 --beacon --name win-mtls
     profiles new --http 10.10.10.1:8080 --os linux --arch amd64 --beacon --name lin-http
 `.trim();
+
+  const SERVER_HELP_EN = `Server console — runs teamserver commands (NOT on a target).
+  help                     this help
+  version                  teamserver version
+  sessions                 list sessions
+  beacons                  list beacons
+  jobs | listeners         list active listeners
+  jobs kill <id>           kill a listener/job
+  operators | players      list operators
+  loot [rm <id> | rename <id> <name>]   list / remove / rename loot
+  hosts [rm <id> | ioc-rm <ioc-id>]     list / remove hosts / remove host IOC
+  creds [add <u> <p> | rm <id>]   list / add / remove credentials
+  builds                   list implant builds
+  regenerate <name>        re-download a previous build
+  profiles                 list implant profiles
+  websites [rm <name>]     list / remove hosted websites
+  canaries                 list DNS canaries (tripwires)
+  stager <host> <port> <profile>   start a TCP stager listener
+  use <id-prefix>          interact with a session/beacon
+  c2profiles               list HTTP C2 profiles
+  c2profile <name>         view a full HTTP C2 profile (JSON)
+  c2profile edit <name>    open the HTTP C2 profile editor
+  c2profile new            create a new HTTP C2 profile
+  certificates | ca        list issued / CA certificates
+  compiler                 teamserver build capabilities
+  builders                 external build servers
+  traffic-encoders         list WASM traffic encoders
+  shellcode-encoders       list shellcode encoders
+  armory                   list available armory packages
+  armory install <name>    install an armory package
+  armory remove <name>     remove an armory package
+  shellcode-rdi <dll> <func> [args]   convert a DLL to shellcode (sRDI)
+  shellcode-encode <bin> [arch] [iter]   encode shellcode (shikata-ga-nai)
+  monitor [start|stop|list|add <type> <key>|del <id>]  threat-monitoring
+  website add|update <site> <web-path> <local-file> | rm <site> <web-path>
+  pivots | pivot-graph     show the pivot (peer) topology
+  wg-client-config         generate a WireGuard client config
+  wg-unique-ip             allocate a unique WireGuard peer IP
+  creds [add|rm|update <id> <plain>|sniff <hash>|get <id>]   credential store
+  restart-jobs <id...>     restart listener jobs
+  rename <id> <name>       rename a session
+  kill-session <id>        kill a session
+  kill-beacon <id>         remove a beacon
+  mtls [port]              start an mTLS listener (default 8443)
+  http [port]              start an HTTP listener (default 80)
+  https [port]             start an HTTPS listener (default 443)
+  dns <domain...>          start a DNS listener
+  wg [port] [nport] [key]  start a WireGuard listener
+  clear                    clear this console`;
+
+  const SERVER_HELP_ZH = `服务器控制台 — 在 teamserver 上运行命令（不在目标上运行）。
+  help                     显示此帮助
+  version                  teamserver 版本
+  sessions                 列出会话
+  beacons                  列出信标
+  jobs | listeners         列出活动监听器
+  jobs kill <id>           终止监听器/作业
+  operators | players      列出操作员
+  loot [rm <id> | rename <id> <name>]   列出 / 删除 / 重命名战利品
+  hosts [rm <id> | ioc-rm <ioc-id>]     列出 / 删除主机 / 删除主机 IOC
+  creds [add <u> <p> | rm <id>]   列出 / 添加 / 删除凭据
+  builds                   列出植入体构建
+  regenerate <name>        重新下载以前的构建
+  profiles                 列出植入体配置
+  websites [rm <name>]     列出 / 删除托管网站
+  canaries                 列出 DNS 金丝雀（触发器）
+  stager <host> <port> <profile>   启动 TCP stager 监听器
+  use <id-prefix>          与会话/信标交互
+  c2profiles               列出 HTTP C2 配置
+  c2profile <name>         查看完整 HTTP C2 配置（JSON）
+  c2profile edit <name>    打开 HTTP C2 配置编辑器
+  c2profile new            创建新的 HTTP C2 配置
+  certificates | ca        列出已签发证书 / CA 证书
+  compiler                 teamserver 构建能力
+  builders                 外部构建服务器
+  traffic-encoders         列出 WASM 流量编码器
+  shellcode-encoders       列出 shellcode 编码器
+  armory                   列出可用的 armory 软件包
+  armory install <name>    安装 armory 软件包
+  armory remove <name>     移除 armory 软件包
+  shellcode-rdi <dll> <func> [args]   将 DLL 转换为 shellcode（sRDI）
+  shellcode-encode <bin> [arch] [iter]   编码 shellcode（shikata-ga-nai）
+  monitor [start|stop|list|add <type> <key>|del <id>]  威胁监控
+  website add|update <site> <web-path> <local-file> | rm <site> <web-path>
+  pivots | pivot-graph     显示 Pivot（对等）拓扑
+  wg-client-config         生成 WireGuard 客户端配置
+  wg-unique-ip             分配唯一的 WireGuard 对等 IP
+  creds [add|rm|update <id> <plain>|sniff <hash>|get <id>]   凭据库
+  restart-jobs <id...>     重启监听器作业
+  rename <id> <name>       重命名会话
+  kill-session <id>        终止会话
+  kill-beacon <id>         移除信标
+  mtls [port]              启动 mTLS 监听器（默认 8443）
+  http [port]              启动 HTTP 监听器（默认 80）
+  https [port]             启动 HTTPS 监听器（默认 443）
+  dns <domain...>          启动 DNS 监听器
+  wg [port] [nport] [key]  启动 WireGuard 监听器
+  clear                    清空此控制台`;
 
   addTranslations({
     'Connect via operator config': '通过操作员配置连接',
@@ -443,6 +541,227 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^\[error\] Unknown script: (?<method>.*)$/, translation: '[error] 未知脚本：{method}' },
   ]);
 
+  addTranslations({
+    [SERVER_HELP_EN]: SERVER_HELP_ZH,
+
+    // Agent / beacon console: usage, GUI status and fixed labels.
+    '[!] interactive shell requires a session (beacons are async). For a beacon use: shell <command>': '[!] 交互 shell 需要会话（信标采用异步执行）。信标请使用：shell <command>',
+    'usage: reconfig <interval_sec> <jitter_sec>': '用法：reconfig <interval_sec> <jitter_sec>',
+    '[+] interactive session requested — it will appear as a session on next check-in': '[+] 已请求交互会话，将在下次回连时显示为会话',
+    '[*] command queued — waiting for beacon check-in': '[*] 命令已排队，等待信标回连',
+    'usage: cd <path>': '用法：cd <path>',
+    'usage: download <remote> [local]   (no local path → save dialog)': '用法：download <remote> [local]（省略本地路径时打开保存对话框）',
+    '[*] capturing...': '[*] 正在截图…',
+    '[error] screenshot failed': '[error] 截图失败',
+    'usage: getsystem <profile> [hosting_process]': '用法：getsystem <profile> [hosting_process]',
+    '[error] the teamserver failed to generate the shellcode implant for getsystem (server-side codegen error, not the GUI). This is a known Sliver server issue with shellcode/inject generation. Workaround: use the service-persistence method (sc create + a generated exe) to get SYSTEM, which you\'ve already done successfully.': '[error] teamserver 无法为 getsystem 生成 shellcode 植入体（服务端代码生成错误，并非 GUI 问题）。这是 Sliver 服务器在 shellcode/inject 生成方面的已知问题。解决方法：使用服务持久化方式（sc create + 生成的 exe）获取 SYSTEM；你此前已成功使用此方法。',
+    '[*] getsystem accepted by the teamserver. It builds a NEW shellcode implant and injects it — watch the sessions list for a SYSTEM node in ~1-2 min.\n    If nothing appears, the server-side shellcode build or the injection was blocked (Defender/EDR). Reliable alternative: create a service that runs a generated implant (sc create ... + start) — that returns a SYSTEM session directly.': '[*] teamserver 已接受 getsystem 请求。服务器会构建新的 shellcode 植入体并注入，请在约 1–2 分钟后查看会话列表中的 SYSTEM 节点。\n    如果未出现，可能是服务端 shellcode 构建或注入被 Defender/EDR 阻止。可靠的替代方法是创建运行已生成植入体的服务（sc create ... + start），这会直接返回 SYSTEM 会话。',
+    'usage: make-token <domain> <username> <password>': '用法：make-token <domain> <username> <password>',
+    '[+] token created': '[+] 令牌已创建',
+    'usage: impersonate <user>': '用法：impersonate <user>',
+    '[+] reverted to self': '[+] 已恢复为自身令牌',
+    '[*] no path given — opening file dialog...': '[*] 未提供路径，正在打开文件对话框…',
+    '[+] executed, but NO output was captured.\n    execute-assembly runs .NET/CLR assemblies ONLY. If this is a native binary\n    (e.g. mimikatz.exe), use: upload it then `execute`, or `sideload` the mimikatz DLL.': '[+] 已执行，但未捕获到输出。\n    execute-assembly 只能运行 .NET/CLR 程序集。如果这是原生二进制文件\n    （例如 mimikatz.exe），请先上传再使用 `execute`，或对 mimikatz DLL 使用 `sideload`。',
+    '[+] SOCKS5 stopped': '[+] SOCKS5 已停止',
+    '[*] no SOCKS5 proxy running': '[*] 没有正在运行的 SOCKS5 代理',
+    '[*] no port forwards': '[*] 没有端口转发',
+    '[*] no pivot listeners': '[*] 没有 Pivot 监听器',
+    'usage: services detail <name>': '用法：services detail <name>',
+    'usage: services start <name>': '用法：services start <name>',
+    'usage: grep [-r] <pattern> <path>': '用法：grep [-r] <pattern> <path>',
+    '[*] no mounts': '[*] 没有挂载点',
+    'usage: memfiles rm <fd>': '用法：memfiles rm <fd>',
+    'usage: ssh <user>@<host>[:port] <command...>  (prompts nothing; add password with -p <pass>)': '用法：ssh <user>@<host>[:port] <command...>（不会提示输入；使用 -p <pass> 提供密码）',
+    'usage: ssh <user>@<host>[:port] <command...>': '用法：ssh <user>@<host>[:port] <command...>',
+    'usage: wasm register <local.wasm> [name]': '用法：wasm register <local.wasm> [name]',
+    '[+] registered WASM extension': '[+] WASM 扩展已注册',
+    'usage: wasm exec <name> [args...]': '用法：wasm exec <name> [args...]',
+    '[*] no WASM extensions registered': '[*] 尚未注册 WASM 扩展',
+    'usage: execute-windows [-t] [-H] [--ppid <pid>] <path> [args...]': '用法：execute-windows [-t] [-H] [--ppid <pid>] <path> [args...]',
+    '[*] no WG forwarders': '[*] 没有 WG 转发器',
+    '[*] no WG socks servers': '[*] 没有 WG SOCKS 服务器',
+    '[!] close applies to sessions (use kill-beacon for beacons)': '[!] close 仅适用于会话（信标请使用 kill-beacon）',
+    '[+] session close requested (graceful)': '[+] 已请求正常关闭会话',
+    'usage: mkdir <path>': '用法：mkdir <path>',
+    'usage: rm <path>': '用法：rm <path>',
+    'usage: setenv <KEY> <VALUE>': '用法：setenv <KEY> <VALUE>',
+    'usage: unsetenv <KEY>': '用法：unsetenv <KEY>',
+    '[*] no match': '[*] 没有匹配项',
+    'usage: reg query <HIVE> <path>  (HIVE: HKLM HKCU HKCR HKU HKCC)': '用法：reg query <HIVE> <path>（HIVE：HKLM HKCU HKCR HKU HKCC）',
+    '(default)': '（默认值）',
+    '[+] value written': '[+] 值已写入',
+    'usage: reg read-hive <ROOT_HIVE> [requested_hive]': '用法：reg read-hive <ROOT_HIVE> [requested_hive]',
+    'usage: reg query|read|write|read-hive <HIVE> <path> [key] [value]': '用法：reg query|read|write|read-hive <HIVE> <path> [key] [value]',
+    'usage: execute [-o] <path> [args...]': '用法：execute [-o] <path> [args...]',
+    'usage: cat <remote_path>': '用法：cat <remote_path>',
+    '(empty file)': '（空文件）',
+    'usage: mv <src> <dst>': '用法：mv <src> <dst>',
+    'usage: cp <src> <dst>': '用法：cp <src> <dst>',
+    '(no interfaces)': '（没有网络接口）',
+    'usage: procdump <pid>': '用法：procdump <pid>',
+    '[*] dumping process memory...': '[*] 正在转储进程内存…',
+    '  (none installed — use the Sliver CLI: armory install <name>)': '  （尚未安装 — 请使用 Sliver CLI：armory install <name>）',
+    '(none yet)': '（暂无）',
+    'usage: ext <command> [args...]   (list them with: extensions)': '用法：ext <command> [args...]（使用 extensions 列出扩展）',
+    '[+] executed (no output)': '[+] 已执行（无输出）',
+    'usage: backdoor <remote_pe_path> <profile>': '用法：backdoor <remote_pe_path> <profile>',
+    'usage: dllhijack <reference_dll> <target_location> <profile>': '用法：dllhijack <reference_dll> <target_location> <profile>',
+    'usage: msf <payload> <lhost> <lport>   (e.g. windows/x64/meterpreter/reverse_tcp)': '用法：msf <payload> <lhost> <lport>（例如 windows/x64/meterpreter/reverse_tcp）',
+    '[+] msf payload staged into the implant process': '[+] msf 载荷已植入当前植入体进程',
+    'usage: msf-inject <payload> <lhost> <lport> <pid>': '用法：msf-inject <payload> <lhost> <lport> <pid>',
+    'usage: wg-portfwd add <lport> <remoteHost:port> | rm <id>': '用法：wg-portfwd add <lport> <remoteHost:port> | rm <id>',
+    'usage: loot add <remote_path>': '用法：loot add <remote_path>',
+    '[*] loot store is empty (use: loot add <remote_path>)': '[*] 共享战利品库为空（使用：loot add <remote_path>）',
+    'usage: runas -u [DOMAIN\\]<user> [-p <pass>] <program> [args]': '用法：runas -u [DOMAIN\\]<user> [-p <pass>] <program> [args]',
+    '[+] done': '[+] 完成',
+    'usage: migrate <pid> <profile>  (profile = a saved implant profile)': '用法：migrate <pid> <profile>（profile 为已保存的植入体配置）',
+    'usage: chmod <path> <mode>  (e.g. 0755)': '用法：chmod <path> <mode>（例如 0755）',
+    'usage: chown <path> <uid> <gid>': '用法：chown <path> <uid> <gid>',
+    'usage: chtimes <path> <YYYY-MM-DD HH:MM:SS>': '用法：chtimes <path> <YYYY-MM-DD HH:MM:SS>',
+    'invalid date — use e.g. 2021-01-01 09:00:00': '日期无效 — 请使用类似 2021-01-01 09:00:00 的格式',
+    '[*] no reverse port forwards': '[*] 没有反向端口转发',
+    '[*] Running privilege escalation checks...': '[*] 正在检查权限提升途径…',
+    '[*] Harvesting credentials...': '[*] 正在收集凭据…',
+    '[*] Enumerating Active Directory...': '[*] 正在枚举 Active Directory…',
+    '[*] Running local enumeration...': '[*] 正在执行本地枚举…',
+    '[*] Kerberoasting...': '[*] 正在执行 Kerberoasting…',
+    'usage: persist cron|reg|schtask|service|ssh-key|systemd|wmi|startup [args]': '用法：persist cron|reg|schtask|service|ssh-key|systemd|wmi|startup [args]',
+    '(no output)': '（无输出）',
+    '[*] no tasks in queue': '[*] 任务队列为空',
+
+    // Interactive shell and Script Manager.
+    'type a command and press Enter…': '输入命令并按 Enter…',
+    '[*] shell closed': '[*] shell 已关闭',
+    '-- Select Pivot Session --': '-- 选择 Pivot 会话 --',
+    'PIVOT SESSION': 'PIVOT 会话',
+    'Execute Script': '执行脚本',
+    'CONSOLE OUTPUT / PREVIEW': '控制台输出 / 预览',
+    'Clear': '清空',
+    'Select a script and click Preview or Execute...': '请选择脚本，然后点击“预览”或“执行”…',
+    'Select a script recipe on the left to configure parameters and run...': '在左侧选择脚本配方，配置参数后运行…',
+    'Script Manager': '脚本管理器',
+    'Noise': '噪声',
+    'No extra parameters required. Click Preview or Execute to run on the selected pivot session.': '无需额外参数。点击“预览”或“执行”，在所选 Pivot 会话上运行。',
+    '[!] Select a pivot session first': '[!] 请先选择 Pivot 会话',
+    'Loading Script Manager...': '正在加载脚本管理器…',
+    'Done': '完成',
+
+    // Notes and server console.
+    'Open an agent first (double-click a session/beacon)': '请先打开代理（双击会话/信标）',
+    'Notes are per-agent, saved locally per teamserver, and restored on reconnect. Auto-saved as you type.': '备注按代理分别保存于对应 teamserver 的本地存储中，重新连接后自动恢复；输入时自动保存。',
+    'Credentials found, next steps, IOCs, todo...': '已发现的凭据、后续步骤、IOC、待办事项…',
+    'Server': '服务器',
+    "Sliver server console — type 'help'. These commands run on the teamserver.": "Sliver 服务器控制台 — 输入 'help'。这些命令在 teamserver 上运行。",
+    'server command...': '输入服务器命令…',
+    'no sessions': '没有会话',
+    'no beacons': '没有信标',
+    'no active jobs': '没有活动作业',
+    'no operators': '没有操作员',
+    'usage: loot rename <id> <new-name>': '用法：loot rename <id> <new-name>',
+    '[+] loot renamed': '[+] 战利品已重命名',
+    'loot store empty': '战利品库为空',
+    'no builds': '没有构建',
+    'no profiles': '没有配置',
+    'usage: use <id-prefix>': '用法：use <id-prefix>',
+  });
+
+  addPatterns([
+    // Agent / beacon dynamic output. Captures carry user and server data through unchanged.
+    { pattern: /^ID: (?<id>[\s\S]*?)\nHost: (?<host>[\s\S]*?)\nUser: (?<user>[\s\S]*?)\nOS: (?<os>[\s\S]*?)\nPID: (?<pid>[\s\S]*?)\nTransport: (?<transport>[\s\S]*?)\nRemote: (?<remote>[\s\S]*)$/, translation: 'ID：{id}\n主机：{host}\n用户：{user}\n操作系统：{os}\nPID：{pid}\n传输：{transport}\n远端：{remote}' },
+    { pattern: /^\[\+\] reconfigure queued — interval (?<interval>.*?)s \/ jitter (?<jitter>.*?)s \(applies on next check-in\)$/, translation: '[+] 重新配置已排队 — 间隔 {interval} 秒 / 抖动 {jitter} 秒（下次回连时生效）' },
+    { pattern: /^\[\*\] task (?<id>.*?) queued — polling for result\.\.\.$/, translation: '[*] 任务 {id} 已排队，正在轮询结果…' },
+    { pattern: /^usage: (?<cmd>kill|terminate) <pid>$/, translation: '用法：{cmd} <pid>' },
+    { pattern: /^\[\+\] terminated PID (?<pid>.*)$/, translation: '[+] 已终止 PID {pid}' },
+    { pattern: /^\[\+\] impersonating (?<user>.*)$/, translation: '[+] 正在模拟 {user}' },
+    { pattern: /^\[\*\] running (?!extension )(?<path>.*)\.\.\.$/, translation: '[*] 正在运行 {path}…' },
+    { pattern: /^\[\*\] sideloading (?<path>.*)\.\.\.$/, translation: '[*] 正在侧加载 {path}…' },
+    { pattern: /^\[\+\] (?!uploaded ->)(?<remote>.*?) -> (?<local>.*?) \((?<size>[^)]*)\)$/, translation: '[+] {remote} -> {local}（{size}）' },
+    { pattern: /^\[\+\] uploaded -> (?<path>.*?) \((?<size>[^)]*)\)$/, translation: '[+] 已上传 -> {path}（{size}）' },
+    { pattern: /^\[\+\] SOCKS5 on (?<address>.*)$/, translation: '[+] SOCKS5 已启动：{address}' },
+    { pattern: /^\[\*\] SOCKS5 active on (?<address>.*)$/, translation: '[*] SOCKS5 正在监听：{address}' },
+    { pattern: /^\[\+\] removed forward on :(?<port>.*)$/, translation: '[+] 已移除端口 :{port} 上的转发' },
+    { pattern: /^\[\+\] pivot listener started \((?<details>.*)\)$/, translation: '[+] Pivot 监听器已启动（{details}）' },
+    { pattern: /^\[\+\] pivot (?<id>.*?) stopped$/, translation: '[+] Pivot {id} 已停止' },
+    { pattern: /^Name:        (?<name>[\s\S]*?)\nDisplay:     (?<display>[\s\S]*?)\nStatus:      (?<status>[\s\S]*?)\nStartup:     (?<startup>[\s\S]*?)\nAccount:     (?<account>[\s\S]*?)\nBinPath:     (?<binpath>[\s\S]*?)\nDescription: (?<description>[\s\S]*)$/, translation: '名称：      {name}\n显示名称：  {display}\n状态：      {status}\n启动类型：  {startup}\n账户：      {account}\nBinPath：   {binpath}\n描述：      {description}' },
+    { pattern: /^\[\+\] service (?<name>.*?) start requested$/, translation: '[+] 已请求启动服务 {name}' },
+    { pattern: /^\[\+\] created memfile fd=(?<fd>.*)$/, translation: '[+] 已创建内存文件，fd={fd}' },
+    { pattern: /^\[\+\] removed fd=(?<fd>.*)$/, translation: '[+] 已移除 fd={fd}' },
+    { pattern: /^\[\+\] pong \((?<time>.*?)ms\)$/, translation: '[+] pong（{time}ms）' },
+    { pattern: /^\[\+\] created (?<path>.*)$/, translation: '[+] 已创建 {path}' },
+    { pattern: /^\[\+\] removed (?!reverse forward )(?<path>.*)$/, translation: '[+] 已删除 {path}' },
+    { pattern: /^\[\+\] (?<key>.*?) set$/, translation: '[+] 已设置 {key}' },
+    { pattern: /^\[\+\] (?<key>.*?) unset$/, translation: '[+] 已取消设置 {key}' },
+    { pattern: /^\[\+\] hive saved to (?<path>.*)$/, translation: '[+] Hive 已保存到 {path}' },
+    { pattern: /^\[exit (?<status>.*)\]$/, translation: '[退出状态 {status}]' },
+    { pattern: /^\[\+\] copied (?<size>.*?) (?<src>.*?) -> (?<dst>.*)$/, translation: '[+] 已复制 {size}：{src} -> {dst}' },
+    { pattern: /^\[\+\] dumped (?<size>.*?) -> (?<path>.*)$/, translation: '[+] 已转储 {size} -> {path}' },
+    { pattern: /^\[\*\] running extension '(?<name>.*)'\.\.\.$/, translation: "[*] 正在运行扩展 '{name}'…" },
+    { pattern: /^\[\+\] backdoored (?<path>.*?) with profile (?<profile>.*)$/, translation: '[+] 已使用配置 {profile} 为 {path} 植入后门' },
+    { pattern: /^\[\+\] DLL hijack planted at (?<path>.*)$/, translation: '[+] DLL 劫持文件已放置到 {path}' },
+    { pattern: /^\[\+\] msf payload injected into PID (?<pid>.*)$/, translation: '[+] msf 载荷已注入 PID {pid}' },
+    { pattern: /^\[\+\] WG forward (?<local>.*?) -> (?<remote>.*)$/, translation: '[+] WG 转发 {local} -> {remote}' },
+    { pattern: /^\[\+\] WG forward (?<id>.*?) stopped$/, translation: '[+] WG 转发 {id} 已停止' },
+    { pattern: /^\[\+\] WG socks (?<id>.*?) stopped$/, translation: '[+] WG SOCKS {id} 已停止' },
+    { pattern: /^\[\+\] WG SOCKS proxy on (?<address>.*)$/, translation: '[+] WG SOCKS 代理已启动：{address}' },
+    { pattern: /^\[\*\] looting (?<path>.*)\.\.\.$/, translation: '[*] 正在收集 {path}…' },
+    { pattern: /^\[\+\] added (?<path>.*?) to the shared loot store$/, translation: '[+] 已将 {path} 添加到共享战利品库' },
+    { pattern: /^\[\+\] loot (?<id>.*?) removed$/, translation: '[+] 战利品 {id} 已删除' },
+    { pattern: /^\[\+\] migration into PID (?<pid>.*?) requested$/, translation: '[+] 已请求迁移到 PID {pid}' },
+    { pattern: /^\[\*\] injecting (?<path>.*)\.\.\.$/, translation: '[*] 正在注入 {path}…' },
+    { pattern: /^\[\*\] spawning (?<path>.*)\.\.\.$/, translation: '[*] 正在生成 {path}…' },
+    { pattern: /^\[\+\] chmod (?<mode>.*?) (?<path>.*)$/, translation: '[+] chmod {mode} {path}' },
+    { pattern: /^\[\+\] chown (?<uid>.*?):(?<gid>.*?) (?<path>.*)$/, translation: '[+] chown {uid}:{gid} {path}' },
+    { pattern: /^\[\+\] timestomped (?<path>.*?) -> (?<time>.*)$/, translation: '[+] 已修改时间戳：{path} -> {time}' },
+    { pattern: /^\[\+\] reverse forward: target :(?<port>.*?) -> (?<target>.*)$/, translation: '[+] 反向转发：目标 :{port} -> {target}' },
+    { pattern: /^\[\+\] removed reverse forward (?<id>.*)$/, translation: '[+] 已移除反向转发 {id}' },
+    { pattern: /^usage: spawn (?<os>.*?) (?<arch>.*?) <profile_name>\n\nCreate a profile first:\n  Profiles panel → Create\n  Or: profiles new --mtls host:port --os (?<profileOs>.*?) --beacon --name my-profile$/, translation: '用法：spawn {os} {arch} <profile_name>\n\n请先创建配置：\n  “配置”面板 → 创建\n  或：profiles new --mtls host:port --os {profileOs} --beacon --name my-profile' },
+    { pattern: /^\[\*\] Spawning (?<platform>.*?) from profile '(?<profile>.*?)' on current host\.\.\.$/, translation: "[*] 正在当前主机上使用配置 '{profile}' 生成 {platform}…" },
+    { pattern: /^usage:\n  (?<cmd>.*?) <os> <arch> <listener>  \(local spawn\)\n  (?<cmd2>.*?) linux\|windows <user>@<host> \[-p <pass>\] <listener_url>  \(remote\)$/, translation: '用法：\n  {cmd} <os> <arch> <listener>（本地生成）\n  {cmd2} linux|windows <user>@<host> [-p <pass>] <listener_url>（远程）' },
+    { pattern: /^\[\*\] (?<cmd>.*?) (?<sub>.*?) → (?<target>.*?) via (?<listener>.*)$/, translation: '[*] {cmd} {sub} → {target}，通过 {listener}' },
+    { pattern: /^unknown type: (?<type>.*?)\. Use: linux, windows, ssh, psexec, winrm, wmi$/, translation: '未知类型：{type}。可用类型：linux、windows、ssh、psexec、winrm、wmi' },
+    { pattern: /^\[\*\] Scanning (?<subnet>.*?) ports: (?<ports>.*?)\.\.\.$/, translation: '[*] 正在扫描 {subnet} 的端口：{ports}…' },
+    { pattern: /^\[!\] '(?<cmd>.*?)' is a server\/management command — use the toolbar at the top \(this console runs commands on the target\)\. Type 'help' for session commands, or 'shell (?<raw>[\s\S]*)' to force an OS shell\.$/, translation: "[!] '{cmd}' 是服务器/管理命令，请使用顶部工具栏（此控制台在目标上运行命令）。输入 'help' 查看会话命令，或输入 'shell {raw}' 强制通过操作系统 shell 执行。" },
+    { pattern: /^\[\*\] task (?<id>.*?) still pending — the beacon has not checked in yet \(interval\/jitter\)\. Use 'tasks' to check later\.$/, translation: "[*] 任务 {id} 仍在等待 — 信标尚未按当前间隔/抖动设置回连。稍后使用 'tasks' 查看。" },
+    { pattern: /^\[\+\] task (?<id>.*?) completed$/, translation: '[+] 任务 {id} 已完成' },
+    { pattern: /^\[error\] task (?<state>failed|canceled)$/, translation: match => `[error] 任务${match.groups.state === 'failed' ? '失败' : '已取消'}` },
+
+    // Tables: translate only GUI headers/placeholders; captured rows and backend fields stay verbatim.
+    { pattern: /^PID     PPID    OWNER                EXECUTABLE(?:\n(?<rows>[\s\S]*))?$/, translation: match => `PID     PPID    所有者                可执行文件${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
+    { pattern: /^PROTO  LOCAL                 REMOTE                STATE        PID    PROCESS(?:\n(?<rows>[\s\S]*))?$/, translation: match => `协议  本地地址                 远程地址                状态        PID    进程${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
+    { pattern: /^STATUS      NAME                           DISPLAY(?:\n(?<rows>[\s\S]*))?$/, translation: match => `状态        名称                           显示名称${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
+    { pattern: /^MOUNT           FS         TYPE       LABEL           FREE\/TOTAL(?:\n(?<rows>[\s\S]*))?$/, translation: match => `挂载点          文件系统     类型       标签            可用/总计${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
+    { pattern: /^NAME                 TYPE        VALUE(?:\n(?<rows>[\s\S]*))?$/, translation: match => `名称                 类型        值${match.groups.rows == null ? '' : '\n' + match.groups.rows}`.replace(/(^|\n)\(default\)(?= {2,})/g, '$1（默认值）') },
+    { pattern: /^ID            TYPE        NAME(?:\n(?<rows>[\s\S]*))?$/, translation: match => `ID            类型        名称${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
+    { pattern: /^ID        State       Created   Completed  Description\n--------  ----------  --------  ---------  -----------(?:\n(?<rows>[\s\S]*))?$/, translation: match => `ID        状态        创建时间  完成时间   描述\n--------  ----------  --------  ---------  -----------${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
+    { pattern: /^Process: (?<process>.*?)   Integrity: (?<integrity>.*?)\n\nPRIVILEGE                          ENABLED\n(?<rows>[\s\S]*)$/, translation: match => `进程：${match.groups.process}   完整性：${match.groups.integrity}\n\n权限                              已启用\n${match.groups.rows}`.replace(/yes(?=\n|$)/g, '是').replace(/no(?=\n|$)/g, '否') },
+    { pattern: /^INSTALLED COMMANDS  \(run with:  ext <command> \[args\.\.\.\]\)\n(?<body>[\s\S]*)$/, translation: match => `已安装命令（运行方式：ext <command> [args...]）\n${match.groups.body}`.replace('  (none installed — use the Sliver CLI: armory install <name>)', '  （尚未安装 — 请使用 Sliver CLI：armory install <name>）').replace(/LOADED IN THIS IMPLANT:/, '此植入体已加载：').replace('(none yet)', '（暂无）') },
+
+    // Shell, Script Manager, Notes.
+    { pattern: /^\[error\] could not start shell: (?<error>[\s\S]*)$/, translation: '[error] 无法启动 shell：{error}' },
+    { pattern: /^\[\*\] interactive shell on (?<host>.*?) — type 'exit' or close the tab to end\.$/, translation: "[*] 已在 {host} 上打开交互 shell — 输入 'exit' 或关闭标签页即可结束。" },
+    { pattern: /^\[send error\] (?<error>[\s\S]*)$/, translation: '[发送错误] {error}' },
+    { pattern: /^\[\*\] Generating dry-run preview for (?<name>.*)\.\.\.$/, translation: '[*] 正在生成 {name} 的试运行预览…' },
+    { pattern: /^\[\*\] Executing (?<name>.*)\.\.\.$/, translation: '[*] 正在执行 {name}…' },
+    { pattern: /^\[ERROR\] Unknown script: (?<method>.*)$/, translation: '[错误] 未知脚本：{method}' },
+    { pattern: /^Unknown script: (?<method>.*)$/, translation: '未知脚本：{method}' },
+    { pattern: /^Notes — (?<agent>.*)$/, translation: '备注 — {agent}' },
+
+    // Server console dynamic GUI output.
+    { pattern: /^Sliver v(?<version>.*?)  (?<platform>.*?)  \((?<compiled>.*)\)$/, translation: 'Sliver v{version}  {platform}（{compiled}）' },
+    { pattern: /^ID           HOST                 USER                 OS\/ARCH(?:\n(?<rows>[\s\S]*))?$/, translation: match => `ID           主机                 用户                 操作系统/架构${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
+    { pattern: /^ID           HOST                 USER                 INTERVAL(?:\n(?<rows>[\s\S]*))?$/, translation: match => `ID           主机                 用户                 回连间隔${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
+    { pattern: /^\[\+\] job (?<id>.*?) killed$/, translation: '[+] 作业 {id} 已终止' },
+    { pattern: /^ID    NAME       PROTO   PORT(?:\n(?<rows>[\s\S]*))?$/, translation: match => `ID    名称       协议    端口${match.groups.rows == null ? '' : '\n' + match.groups.rows}` },
+    { pattern: /^(?<operators>(?:\[(?:online|offline)\] .*(?:\n|$))+)$/, translation: match => match.groups.operators.replace(/\[online\]/g, '[在线]').replace(/\[offline\]/g, '[离线]').replace(/\n$/, '') },
+    { pattern: /^no session\/beacon matching (?<prefix>.*)$/, translation: '没有匹配 {prefix} 的会话/信标' },
+    { pattern: /^\[\+\] interacting with (?<host>.*)$/, translation: '[+] 正在与 {host} 交互' },
+    { pattern: /^\[\+\] mTLS listener started on :(?<port>.*)$/, translation: '[+] mTLS 监听器已在 :{port} 上启动' },
+
+    // Generic GUI wrappers; backend text and any appended raw output are captured verbatim.
+    { pattern: /^\[error\] (?<error>[\s\S]*)$/, translation: '[错误] {error}' },
+    { pattern: /^\[ERROR\] (?<error>[\s\S]*)$/, translation: '[错误] {error}' },
+  ]);
+
   function translate(text) {
     if (language !== 'zh-CN' || typeof text !== 'string' || !text) return text;
     const whitespace = text.match(/^(\s*)([\s\S]*?)(\s*)$/);
@@ -527,7 +846,7 @@ Pivot / 隧道（仅限会话）：
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         if (node.nodeType === 3) return isExcluded(node.parentNode, excludedTextSelector) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
-        if (isExcluded(node, 'script,style,[data-no-i18n],.console-out .out,.console-out .cmd,.shell-out')) return NodeFilter.FILTER_REJECT;
+        if (isExcluded(node, 'script,style,[data-no-i18n],.console-out .out,.console-out .cmd')) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       },
     });

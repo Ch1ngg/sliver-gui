@@ -1222,8 +1222,8 @@ async function dispatchCmd(kind, id, raw) {
     const r = await App().ExecuteBeaconCommandAsync(id, shellCmd).catch(e => ({ error: String(e) }));
     if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
     if (r.status === 'completed') {
-      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out');
-      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err');
+      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out', true);
+      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err', true);
       return;
     }
     if (r.taskId) {
@@ -1241,7 +1241,7 @@ async function dispatchCmd(kind, id, raw) {
       const procs = await App().GetProcessList(id);
       let out = 'PID     PPID    OWNER                EXECUTABLE\n';
       procs.forEach(p => { out += `${String(p.pid).padEnd(8)}${String(p.ppid).padEnd(8)}${(p.owner||'').slice(0,20).padEnd(21)}${p.executable||''}\n`; });
-      return appendOut(id, out.trimEnd(), 'out');
+      return appendOut(id, out.trimEnd(), 'info');
     }
     case 'pwd': { const p = await App().PrintWorkingDir(id); tab.cwd = p; return appendOut(id, p, 'out'); }
     case 'cd': {
@@ -1265,14 +1265,14 @@ async function dispatchCmd(kind, id, raw) {
       const r = args.length >= 2
         ? await App().DownloadFileTo(id, args[0], args[1])
         : await App().DownloadFile(id, args[0]);
-      return appendOut(id, r.error ? `[error] ${r.error}` : `[+] ${args[0]} -> ${r.path} (${fmtSize(r.bytes)})`, r.error?'err':'out');
+      return appendOut(id, r.error ? `[error] ${r.error}` : `[+] ${args[0]} -> ${r.path} (${fmtSize(r.bytes)})`, r.error?'err':'ok');
     }
     case 'upload': {
       // upload <local> <remote> (CLI) | upload [remote] (open dialog for local)
       const r = args.length >= 2
         ? await App().UploadFileFrom(id, args[0], args[1])
         : await App().UploadFile(id, args[0] || '');
-      return appendOut(id, r.error ? `[error] ${r.error}` : `[+] uploaded -> ${r.path} (${fmtSize(r.bytes)})`, r.error?'err':'out');
+      return appendOut(id, r.error ? `[error] ${r.error}` : `[+] uploaded -> ${r.path} (${fmtSize(r.bytes)})`, r.error?'err':'ok');
     }
     case 'screenshot': {
       appendOut(id, '[*] capturing...', 'pending');
@@ -1284,7 +1284,7 @@ async function dispatchCmd(kind, id, raw) {
       const entries = await App().GetNetstat(id);
       let out = 'PROTO  LOCAL                 REMOTE                STATE        PID    PROCESS\n';
       entries.forEach(e => { out += `${(e.protocol||'').padEnd(7)}${(e.localAddr||'').padEnd(22)}${(e.remoteAddr||'').padEnd(22)}${(e.state||'').padEnd(13)}${String(e.pid||'').padEnd(7)}${e.process||''}\n`; });
-      return appendOut(id, out.trimEnd(), 'out');
+      return appendOut(id, out.trimEnd(), 'info');
     }
     case 'env': {
       const vars = await App().GetEnvVars(id);
@@ -1298,7 +1298,7 @@ async function dispatchCmd(kind, id, raw) {
     case 'kill': case 'terminate': {
       if (!args[0]) return appendOut(id, `usage: ${cmd} <pid>`, 'err');
       await App().KillRemoteProcess(id, parseInt(args[0]));
-      return appendOut(id, `[+] terminated PID ${args[0]}`, 'out');
+      return appendOut(id, `[+] terminated PID ${args[0]}`, 'ok');
     }
     case 'getsystem': {
       if (!args[0]) return appendOut(id, 'usage: getsystem <profile> [hosting_process]', 'err');
@@ -1314,46 +1314,47 @@ async function dispatchCmd(kind, id, raw) {
     case 'make-token': {
       if (args.length < 3) return appendOut(id, 'usage: make-token <domain> <username> <password>', 'err');
       await App().MakeToken(id, args[1], args[0], args.slice(2).join(' '));
-      return appendOut(id, '[+] token created', 'out');
+      return appendOut(id, '[+] token created', 'ok');
     }
     case 'impersonate': {
       if (!args[0]) return appendOut(id, 'usage: impersonate <user>', 'err');
       await App().ImpersonateUser(id, args.join(' '));
-      return appendOut(id, `[+] impersonating ${args.join(' ')}`, 'out');
+      return appendOut(id, `[+] impersonating ${args.join(' ')}`, 'ok');
     }
-    case 'rev2self': { await App().RevToSelf(id); return appendOut(id, '[+] reverted to self', 'out'); }
+    case 'rev2self': { await App().RevToSelf(id); return appendOut(id, '[+] reverted to self', 'ok'); }
     case 'execute-assembly': {
       // execute-assembly <local-path> [assembly args]   (no path = file dialog)
       appendOut(id, args.length ? `[*] running ${args[0]}...` : '[*] no path given — opening file dialog...', 'pending');
       const r = await App().ExecuteAssembly(id, args[0] || '', args.slice(1).join(' '));
       if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
-      if (r.output && r.output.trim()) return appendOut(id, r.output.trimEnd(), 'out');
+      if (r.output && r.output.trim()) return appendOut(id, r.output.trimEnd(), 'out', true);
       return appendOut(id, '[+] executed, but NO output was captured.\n    execute-assembly runs .NET/CLR assemblies ONLY. If this is a native binary\n    (e.g. mimikatz.exe), use: upload it then `execute`, or `sideload` the mimikatz DLL.', 'info');
     }
     case 'sideload': {
       // sideload <local-path> [args]   (no path = file dialog)
       appendOut(id, args.length ? `[*] sideloading ${args[0]}...` : '[*] no path given — opening file dialog...', 'pending');
       const r = await App().Sideload(id, args[0] || '', args.slice(1).join(' '), '');
-      return appendOut(id, r.error ? `[error] ${r.error}` : (r.output || '[+] done'), r.error?'err':'out');
+      if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
+      return r.output ? appendOut(id, r.output, 'out', true) : appendOut(id, '[+] done', 'ok');
     }
     case 'socks': {
       const sub = (args[0]||'').toLowerCase();
-      if (sub === 'start') { await App().StartSocksProxy(id, parseInt(args[1])||1080); return appendOut(id, `[+] SOCKS5 on 127.0.0.1:${parseInt(args[1])||1080}`, 'out'); }
-      if (sub === 'stop')  { await App().StopSocksProxy(id); return appendOut(id, '[+] SOCKS5 stopped', 'out'); }
+      if (sub === 'start') { await App().StartSocksProxy(id, parseInt(args[1])||1080); return appendOut(id, `[+] SOCKS5 on 127.0.0.1:${parseInt(args[1])||1080}`, 'ok'); }
+      if (sub === 'stop')  { await App().StopSocksProxy(id); return appendOut(id, '[+] SOCKS5 stopped', 'ok'); }
       const p = await App().SocksProxyStatus(id);
       return appendOut(id, p ? `[*] SOCKS5 active on 127.0.0.1:${p}` : '[*] no SOCKS5 proxy running', 'info');
     }
     case 'portfwd': {
       const sub = (args[0]||'').toLowerCase();
-      if (sub === 'add') { await App().AddPortForward(id, parseInt(args[1]), args[2], parseInt(args[3])); return appendOut(id, `[+] 127.0.0.1:${args[1]} -> ${args[2]}:${args[3]}`, 'out'); }
-      if (sub === 'rm')  { await App().RemovePortForward(id, parseInt(args[1])); return appendOut(id, `[+] removed forward on :${args[1]}`, 'out'); }
+      if (sub === 'add') { await App().AddPortForward(id, parseInt(args[1]), args[2], parseInt(args[3])); return appendOut(id, `[+] 127.0.0.1:${args[1]} -> ${args[2]}:${args[3]}`, 'ok'); }
+      if (sub === 'rm')  { await App().RemovePortForward(id, parseInt(args[1])); return appendOut(id, `[+] removed forward on :${args[1]}`, 'ok'); }
       const fwds = await App().ListPortForwards(id);
       return appendOut(id, fwds.length ? fwds.map(f => `127.0.0.1:${f.localPort} -> ${f.remote}`).join('\n') : '[*] no port forwards', 'info');
     }
     case 'pivot': {
       const sub = (args[0]||'').toLowerCase();
-      if (sub === 'start') { await App().StartPivotListener(id, args[1]||'tcp', args[2]||'0.0.0.0:9898'); return appendOut(id, `[+] pivot listener started (${args[1]||'tcp'} ${args[2]||'0.0.0.0:9898'})`, 'out'); }
-      if (sub === 'stop')  { await App().StopPivotListener(id, parseInt(args[1])); return appendOut(id, `[+] pivot ${args[1]} stopped`, 'out'); }
+      if (sub === 'start') { await App().StartPivotListener(id, args[1]||'tcp', args[2]||'0.0.0.0:9898'); return appendOut(id, `[+] pivot listener started (${args[1]||'tcp'} ${args[2]||'0.0.0.0:9898'})`, 'ok'); }
+      if (sub === 'stop')  { await App().StopPivotListener(id, parseInt(args[1])); return appendOut(id, `[+] pivot ${args[1]} stopped`, 'ok'); }
       const pv = await App().ListPivots(id);
       return appendOut(id, pv.length ? pv.map(p => `#${p.id} ${p.type} ${p.bindAddress}`).join('\n') : '[*] no pivot listeners', 'info');
     }
@@ -1362,17 +1363,17 @@ async function dispatchCmd(kind, id, raw) {
       if (sub === 'detail' || sub === 'info') {
         if (!args[1]) return appendOut(id, 'usage: services detail <name>', 'err');
         const d = await App().ServiceDetail(id, '', args[1]);
-        return appendOut(id, `Name:        ${d.name}\nDisplay:     ${d.displayName}\nStatus:      ${d.status}\nStartup:     ${d.startupType}\nAccount:     ${d.account}\nBinPath:     ${d.binPath}\nDescription: ${d.description}`, 'out');
+        return appendOut(id, `Name:        ${d.name}\nDisplay:     ${d.displayName}\nStatus:      ${d.status}\nStartup:     ${d.startupType}\nAccount:     ${d.account}\nBinPath:     ${d.binPath}\nDescription: ${d.description}`, 'info');
       }
       if (sub === 'start') {
         if (!args[1]) return appendOut(id, 'usage: services start <name>', 'err');
         await App().StartServiceByName(id, '', args[1]);
-        return appendOut(id, `[+] service ${args[1]} start requested`, 'out');
+        return appendOut(id, `[+] service ${args[1]} start requested`, 'ok');
       }
       const svcs = await App().ListServices(id);
       let out = 'STATUS      NAME                           DISPLAY\n';
       svcs.forEach(s => { out += `${(s.status||'').padEnd(12)}${(s.name||'').slice(0,30).padEnd(31)}${s.displayName||''}\n`; });
-      return appendOut(id, out.trimEnd(), 'out');
+      return appendOut(id, out.trimEnd(), 'info');
     }
     case 'grep': {
       if (args.length < 2) return appendOut(id, 'usage: grep [-r] <pattern> <path>', 'err');
@@ -1388,12 +1389,12 @@ async function dispatchCmd(kind, id, raw) {
       let out = 'MOUNT           FS         TYPE       LABEL           FREE/TOTAL\n';
       const gb = n => (n/1073741824).toFixed(1)+'G';
       mounts.forEach(m => { out += `${(m.mountPoint||'').slice(0,14).padEnd(16)}${(m.fileSystem||'').padEnd(11)}${(m.type||'').padEnd(11)}${(m.label||'').slice(0,14).padEnd(16)}${m.totalSpace?`${gb(m.freeSpace)}/${gb(m.totalSpace)}`:''}\n`; });
-      return appendOut(id, out.trimEnd(), 'out');
+      return appendOut(id, out.trimEnd(), 'info');
     }
     case 'memfiles': {
       const sub = (args[0]||'list').toLowerCase();
-      if (sub === 'add') { const fd = await App().MemfilesAdd(id); return appendOut(id, `[+] created memfile fd=${fd}`, 'out'); }
-      if (sub === 'rm')  { if (!args[1]) return appendOut(id, 'usage: memfiles rm <fd>', 'err'); await App().MemfilesRm(id, parseInt(args[1])); return appendOut(id, `[+] removed fd=${args[1]}`, 'out'); }
+      if (sub === 'add') { const fd = await App().MemfilesAdd(id); return appendOut(id, `[+] created memfile fd=${fd}`, 'ok'); }
+      if (sub === 'rm')  { if (!args[1]) return appendOut(id, 'usage: memfiles rm <fd>', 'err'); await App().MemfilesRm(id, parseInt(args[1])); return appendOut(id, `[+] removed fd=${args[1]}`, 'ok'); }
       const res = await App().MemfilesList(id);
       return appendOut(id, res, 'out');
     }
@@ -1407,20 +1408,20 @@ async function dispatchCmd(kind, id, raw) {
       const user = at[0]; const hp = at[1].split(':'); const host = hp[0]; const port = parseInt(hp[1]||'22');
       const r = await App().SSHExec(id, host, port, user, pass, cmd);
       if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
-      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out');
-      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err');
+      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out', true);
+      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err', true);
       return;
     }
     case 'wasm': {
       const sub = (args[0]||'list').toLowerCase();
-      if (sub === 'register') { if (!args[1]) return appendOut(id, 'usage: wasm register <local.wasm> [name]', 'err'); await App().RegisterWasmExtension(id, args[2]||'', args[1]); return appendOut(id, `[+] registered WASM extension`, 'out'); }
-      if (sub === 'exec') { if (!args[1]) return appendOut(id, 'usage: wasm exec <name> [args...]', 'err'); const r = await App().ExecWasmExtension(id, args[1], args.slice(2)); if (r.error) return appendOut(id, `[error] ${r.error}`, 'err'); if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out'); if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err'); return; }
+      if (sub === 'register') { if (!args[1]) return appendOut(id, 'usage: wasm register <local.wasm> [name]', 'err'); await App().RegisterWasmExtension(id, args[2]||'', args[1]); return appendOut(id, `[+] registered WASM extension`, 'ok'); }
+      if (sub === 'exec') { if (!args[1]) return appendOut(id, 'usage: wasm exec <name> [args...]', 'err'); const r = await App().ExecWasmExtension(id, args[1], args.slice(2)); if (r.error) return appendOut(id, `[error] ${r.error}`, 'err'); if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out', true); if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err', true); return; }
       const names = await App().ListWasmExtensions(id);
       return appendOut(id, names.length ? names.join('\n') : '[*] no WASM extensions registered', names.length?'out':'info');
     }
     case 'ping': {
       const t0 = Date.now();
-      try { await App().PingSession(id); return appendOut(id, `[+] pong (${Date.now()-t0}ms)`, 'out'); }
+      try { await App().PingSession(id); return appendOut(id, `[+] pong (${Date.now()-t0}ms)`, 'ok'); }
       catch (e) { return appendOut(id, `[error] ${e}`, 'err'); }
     }
     case 'execute-windows': case 'execw': {
@@ -1430,8 +1431,8 @@ async function dispatchCmd(kind, id, raw) {
       if (!rest.length) return appendOut(id, 'usage: execute-windows [-t] [-H] [--ppid <pid>] <path> [args...]', 'err');
       const r = await App().ExecuteWindowsAdvanced(id, rest[0], rest.slice(1), useToken, hide, ppid);
       if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
-      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out');
-      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err');
+      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out', true);
+      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err', true);
       return;
     }
     case 'wg-forwarders': {
@@ -1445,32 +1446,33 @@ async function dispatchCmd(kind, id, raw) {
     case 'close': {
       if (kind !== 'session') return appendOut(id, '[!] close applies to sessions (use kill-beacon for beacons)', 'err');
       await App().CloseSessionGraceful(id);
-      return appendOut(id, '[+] session close requested (graceful)', 'out');
+      return appendOut(id, '[+] session close requested (graceful)', 'ok');
     }
     case 'mkdir': {
       if (!args[0]) return appendOut(id, 'usage: mkdir <path>', 'err');
       await App().MakeDirectory(id, args[0]);
-      return appendOut(id, `[+] created ${args[0]}`, 'out');
+      return appendOut(id, `[+] created ${args[0]}`, 'ok');
     }
     case 'rm': case 'rmdir': {
       if (!args[0]) return appendOut(id, 'usage: rm <path>', 'err');
       await App().RemoveFile(id, args[0]);
-      return appendOut(id, `[+] removed ${args[0]}`, 'out');
+      return appendOut(id, `[+] removed ${args[0]}`, 'ok');
     }
     case 'setenv': {
       if (args.length < 2) return appendOut(id, 'usage: setenv <KEY> <VALUE>', 'err');
       await App().SetEnvVar(id, args[0], args.slice(1).join(' '));
-      return appendOut(id, `[+] ${args[0]} set`, 'out');
+      return appendOut(id, `[+] ${args[0]} set`, 'ok');
     }
     case 'unsetenv': {
       if (!args[0]) return appendOut(id, 'usage: unsetenv <KEY>', 'err');
       await App().UnsetEnvVar(id, args[0]);
-      return appendOut(id, `[+] ${args[0]} unset`, 'out');
+      return appendOut(id, `[+] ${args[0]} unset`, 'ok');
     }
     case 'getenv': {
       const vars = await App().GetEnvVars(id);
       const filtered = args[0] ? vars.filter(v => v.key.toLowerCase().includes(args[0].toLowerCase())) : vars;
-      return appendOut(id, filtered.map(v => `${v.key}=${v.value}`).join('\n') || '[*] no match', 'out');
+      const output = filtered.map(v => `${v.key}=${v.value}`).join('\n');
+      return output ? appendOut(id, output, 'out', true) : appendOut(id, '[*] no match', 'info');
     }
     case 'reg': {
       const sub = (args[0]||'').toLowerCase();
@@ -1479,14 +1481,14 @@ async function dispatchCmd(kind, id, raw) {
         const vals = await App().RegistryListValues(id, args[1], args.slice(2).join(' '));
         let out = 'NAME                 TYPE        VALUE\n';
         vals.forEach(v => { out += `${(v.name||'(default)').slice(0,20).padEnd(21)}${(v.type||'').padEnd(12)}${v.value||''}\n`; });
-        return appendOut(id, out.trimEnd(), 'out');
+        return appendOut(id, out.trimEnd(), 'info');
       }
       if (sub === 'read') { const v = await App().RegistryReadValue(id, args[1], args[2], args[3]); return appendOut(id, v, 'out'); }
-      if (sub === 'write') { await App().RegistryWriteValue(id, args[1], args[2], args[3], args.slice(4).join(' ')); return appendOut(id, '[+] value written', 'out'); }
+      if (sub === 'write') { await App().RegistryWriteValue(id, args[1], args[2], args[3], args.slice(4).join(' ')); return appendOut(id, '[+] value written', 'ok'); }
       if (sub === 'read-hive') {
         if (!args[1]) return appendOut(id, 'usage: reg read-hive <ROOT_HIVE> [requested_hive]', 'err');
         const p = await App().RegistryReadHiveExport(id, args[1], args[2]||'');
-        return appendOut(id, `[+] hive saved to ${p}`, 'out');
+        return appendOut(id, `[+] hive saved to ${p}`, 'ok');
       }
       return appendOut(id, 'usage: reg query|read|write|read-hive <HIVE> <path> [key] [value]', 'err');
     }
@@ -1496,15 +1498,15 @@ async function dispatchCmd(kind, id, raw) {
       if (!rest.length) return appendOut(id, 'usage: execute [-o] <path> [args...]', 'err');
       const r = await App().RunExecute(id, rest[0], rest.slice(1));
       if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
-      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out');
-      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err');
+      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out', true);
+      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err', true);
       if (r.status && r.status !== 0) appendOut(id, `[exit ${r.status}]`, 'err');
       return;
     }
     case 'cat': {
       if (!args[0]) return appendOut(id, 'usage: cat <remote_path>', 'err');
       const txt = await App().ReadRemoteFile(id, args.join(' '));
-      return appendOut(id, txt || '(empty file)', 'out');
+      return txt ? appendOut(id, txt, 'out', true) : appendOut(id, '(empty file)', 'info');
     }
     case 'mv': {
       if (args.length < 2) return appendOut(id, 'usage: mv <src> <dst>', 'err');
@@ -1514,25 +1516,26 @@ async function dispatchCmd(kind, id, raw) {
     case 'cp': {
       if (args.length < 2) return appendOut(id, 'usage: cp <src> <dst>', 'err');
       const n = await App().CopyFile(id, args[0], args[1]);
-      return appendOut(id, `[+] copied ${fmtSize(n)} ${args[0]} -> ${args[1]}`, 'out');
+      return appendOut(id, `[+] copied ${fmtSize(n)} ${args[0]} -> ${args[1]}`, 'ok');
     }
     case 'ifconfig': case 'ipconfig': {
       const ifs = await App().Ifconfig(id);
       let out = '';
       ifs.forEach(i => { out += `${i.name}${i.mac ? '  ('+i.mac+')' : ''}\n${(i.ips||[]).map(a => '    '+a).join('\n')}\n`; });
-      return appendOut(id, out.trimEnd() || '(no interfaces)', 'out');
+      const output = out.trimEnd();
+      return output ? appendOut(id, output, 'out', true) : appendOut(id, '(no interfaces)', 'info');
     }
     case 'getprivs': {
       const r = await App().GetPrivs(id);
       let out = `Process: ${r.processName}   Integrity: ${r.integrity}\n\nPRIVILEGE                          ENABLED\n`;
       (r.privs||[]).forEach(p => { out += `${(p.name||'').padEnd(35)}${p.enabled ? 'yes' : 'no'}\n`; });
-      return appendOut(id, out.trimEnd(), 'out');
+      return appendOut(id, out.trimEnd(), 'info');
     }
     case 'procdump': {
       if (!args[0]) return appendOut(id, 'usage: procdump <pid>', 'err');
       appendOut(id, '[*] dumping process memory...', 'pending');
       const r = await App().ProcessDump(id, parseInt(args[0]));
-      return appendOut(id, r.error ? `[error] ${r.error}` : `[+] dumped ${fmtSize(r.bytes)} -> ${r.path}`, r.error?'err':'out');
+      return appendOut(id, r.error ? `[error] ${r.error}` : `[+] dumped ${fmtSize(r.bytes)} -> ${r.path}`, r.error?'err':'ok');
     }
     case 'extensions': case 'ext-list': {
       const installed = await App().ListInstalledExtensions().catch(() => []);
@@ -1541,46 +1544,46 @@ async function dispatchCmd(kind, id, raw) {
       if (!installed.length) out += '  (none installed — use the Sliver CLI: armory install <name>)\n';
       installed.forEach(e => out += `  ${(e.command||'').padEnd(20)}${e.isBof?'[BOF] ':'      '}${e.args||''}${e.help?('  — '+e.help):''}\n`);
       out += `\nLOADED IN THIS IMPLANT:  ${loaded && loaded.length ? loaded.join(', ') : '(none yet)'}`;
-      return appendOut(id, out, 'out');
+      return appendOut(id, out, 'info');
     }
     case 'ext': {
       if (!args[0]) return appendOut(id, 'usage: ext <command> [args...]   (list them with: extensions)', 'err');
       appendOut(id, `[*] running extension '${args[0]}'...`, 'pending');
       const r = await App().RunExtension(id, args[0], args.slice(1)).then(o => ({ o })).catch(e => ({ err: String(e) }));
       if (r.err) return appendOut(id, `[error] ${r.err}`, 'err');
-      return appendOut(id, (r.o && r.o.trim()) ? r.o.trimEnd() : '[+] executed (no output)', 'out');
+      return (r.o && r.o.trim()) ? appendOut(id, r.o.trimEnd(), 'out', true) : appendOut(id, '[+] executed (no output)', 'ok');
     }
     case 'backdoor': {
       if (args.length < 2) return appendOut(id, 'usage: backdoor <remote_pe_path> <profile>', 'err');
       const err = await App().Backdoor(id, args[0], args[1]).then(()=>null).catch(e=>String(e));
-      return appendOut(id, err ? `[error] ${err}` : `[+] backdoored ${args[0]} with profile ${args[1]}`, err?'err':'out');
+      return appendOut(id, err ? `[error] ${err}` : `[+] backdoored ${args[0]} with profile ${args[1]}`, err?'err':'ok');
     }
     case 'dllhijack': {
       if (args.length < 3) return appendOut(id, 'usage: dllhijack <reference_dll> <target_location> <profile>', 'err');
       const err = await App().DllHijack(id, args[0], args[1], args[2]).then(()=>null).catch(e=>String(e));
-      return appendOut(id, err ? `[error] ${err}` : `[+] DLL hijack planted at ${args[1]}`, err?'err':'out');
+      return appendOut(id, err ? `[error] ${err}` : `[+] DLL hijack planted at ${args[1]}`, err?'err':'ok');
     }
     case 'msf': {
       if (args.length < 3) return appendOut(id, 'usage: msf <payload> <lhost> <lport>   (e.g. windows/x64/meterpreter/reverse_tcp)', 'err');
       const err = await App().MsfInject(id, args[0], args[1], parseInt(args[2])).then(()=>null).catch(e=>String(e));
-      return appendOut(id, err ? `[error] ${err}` : '[+] msf payload staged into the implant process', err?'err':'out');
+      return appendOut(id, err ? `[error] ${err}` : '[+] msf payload staged into the implant process', err?'err':'ok');
     }
     case 'msf-inject': {
       if (args.length < 4) return appendOut(id, 'usage: msf-inject <payload> <lhost> <lport> <pid>', 'err');
       const err = await App().MsfRemoteInject(id, args[0], args[1], parseInt(args[2]), parseInt(args[3])).then(()=>null).catch(e=>String(e));
-      return appendOut(id, err ? `[error] ${err}` : `[+] msf payload injected into PID ${args[3]}`, err?'err':'out');
+      return appendOut(id, err ? `[error] ${err}` : `[+] msf payload injected into PID ${args[3]}`, err?'err':'ok');
     }
     case 'wg-portfwd': {
       const sub = (args[0]||'').toLowerCase();
-      if (sub === 'add') { await App().WGStartPortForward(id, parseInt(args[1]), args[2]); return appendOut(id, `[+] WG forward 127.0.0.1:${args[1]} -> ${args[2]}`, 'out'); }
-      if (sub === 'rm')  { await App().WGStopPortForward(id, parseInt(args[1])); return appendOut(id, `[+] WG forward ${args[1]} stopped`, 'out'); }
+      if (sub === 'add') { await App().WGStartPortForward(id, parseInt(args[1]), args[2]); return appendOut(id, `[+] WG forward 127.0.0.1:${args[1]} -> ${args[2]}`, 'ok'); }
+      if (sub === 'rm')  { await App().WGStopPortForward(id, parseInt(args[1])); return appendOut(id, `[+] WG forward ${args[1]} stopped`, 'ok'); }
       return appendOut(id, 'usage: wg-portfwd add <lport> <remoteHost:port> | rm <id>', 'err');
     }
     case 'wg-socks': {
       const sub = (args[0]||'').toLowerCase();
-      if (sub === 'stop') { await App().WGStopSocks(id, parseInt(args[1])); return appendOut(id, `[+] WG socks ${args[1]} stopped`, 'out'); }
+      if (sub === 'stop') { await App().WGStopSocks(id, parseInt(args[1])); return appendOut(id, `[+] WG socks ${args[1]} stopped`, 'ok'); }
       await App().WGStartSocks(id, parseInt(args[0])||1081);
-      return appendOut(id, `[+] WG SOCKS proxy on 127.0.0.1:${parseInt(args[0])||1081}`, 'out');
+      return appendOut(id, `[+] WG SOCKS proxy on 127.0.0.1:${parseInt(args[0])||1081}`, 'ok');
     }
     case 'loot': {
       const sub = (args[0]||'').toLowerCase();
@@ -1588,14 +1591,14 @@ async function dispatchCmd(kind, id, raw) {
         if (!args[1]) return appendOut(id, 'usage: loot add <remote_path>', 'err');
         appendOut(id, `[*] looting ${args[1]}...`, 'pending');
         const err = await App().LootFile(id, args.slice(1).join(' ')).then(() => null).catch(e => String(e));
-        return appendOut(id, err ? `[error] ${err}` : `[+] added ${args[1]} to the shared loot store`, err?'err':'out');
+        return appendOut(id, err ? `[error] ${err}` : `[+] added ${args[1]} to the shared loot store`, err?'err':'ok');
       }
-      if (sub === 'rm') { await App().DeleteLoot(args[1]); return appendOut(id, `[+] loot ${args[1]} removed`, 'out'); }
+      if (sub === 'rm') { await App().DeleteLoot(args[1]); return appendOut(id, `[+] loot ${args[1]} removed`, 'ok'); }
       const loot = await App().GetLoot().catch(() => []);
       if (!loot.length) return appendOut(id, '[*] loot store is empty (use: loot add <remote_path>)', 'info');
       let out = 'ID            TYPE        NAME\n';
       loot.forEach(l => { out += `${(l.id||'').slice(0,12).padEnd(14)}${(l.type||'').padEnd(12)}${l.name||''}\n`; });
-      return appendOut(id, out.trimEnd(), 'out');
+      return appendOut(id, out.trimEnd(), 'info');
     }
     case 'runas': {
       let user='', pass='', dom='', rest=[];
@@ -1606,24 +1609,26 @@ async function dispatchCmd(kind, id, raw) {
       else if (user.includes('@')) { const p = user.split('@'); user = p[0]; dom = dom || p[1]; }
       if (!dom) dom = '.';   // local account
       const outp = await App().RunAs(id, user, dom, pass, rest[0], rest.slice(1).join(' '));
-      return appendOut(id, outp || '[+] done', 'out');
+      return outp ? appendOut(id, outp, 'out', true) : appendOut(id, '[+] done', 'ok');
     }
     case 'migrate': {
       if (args.length < 2) return appendOut(id, 'usage: migrate <pid> <profile>  (profile = a saved implant profile)', 'err');
       const err = await App().Migrate(id, parseInt(args[0]), args[1]).then(()=>null).catch(e=>String(e));
-      return appendOut(id, err ? `[error] ${err}` : `[+] migration into PID ${args[0]} requested`, err?'err':'out');
+      return appendOut(id, err ? `[error] ${err}` : `[+] migration into PID ${args[0]} requested`, err?'err':'ok');
     }
     case 'execute-shellcode': {
       // execute-shellcode <local-path> [pid]   (no path = file dialog)
       appendOut(id, args.length ? `[*] injecting ${args[0]}...` : '[*] no path given — opening file dialog...', 'pending');
       const r = await App().ExecuteShellcode(id, args[0] || '', parseInt(args[1])||0);
-      return appendOut(id, r.error ? `[error] ${r.error}` : (r.output||'[+] done'), r.error?'err':'out');
+      if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
+      return r.output ? appendOut(id, r.output, 'out', true) : appendOut(id, '[+] done', 'ok');
     }
     case 'spawndll': {
       // spawndll <local-path> [args]   (no path = file dialog)
       appendOut(id, args.length ? `[*] spawning ${args[0]}...` : '[*] no path given — opening file dialog...', 'pending');
       const r = await App().SpawnDll(id, args[0] || '', args.slice(1).join(' '), '');
-      return appendOut(id, r.error ? `[error] ${r.error}` : (r.output||'[+] done'), r.error?'err':'out');
+      if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
+      return r.output ? appendOut(id, r.output, 'out', true) : appendOut(id, '[+] done', 'ok');
     }
     case 'chmod': { if (args.length < 2) return appendOut(id, 'usage: chmod <path> <mode>  (e.g. 0755)', 'err'); await App().Chmod(id, args[0], args[1]); return appendOut(id, `[+] chmod ${args[1]} ${args[0]}`, 'out'); }
     case 'chown': { if (args.length < 3) return appendOut(id, 'usage: chown <path> <uid> <gid>', 'err'); await App().Chown(id, args[0], args[1], args[2]); return appendOut(id, `[+] chown ${args[1]}:${args[2]} ${args[0]}`, 'out'); }
@@ -1632,12 +1637,12 @@ async function dispatchCmd(kind, id, raw) {
       const ts = Math.floor(new Date(args.slice(1).join(' ')).getTime()/1000);
       if (isNaN(ts)) return appendOut(id, 'invalid date — use e.g. 2021-01-01 09:00:00', 'err');
       await App().Chtimes(id, args[0], ts, ts);
-      return appendOut(id, `[+] timestomped ${args[0]} -> ${args.slice(1).join(' ')}`, 'out');
+      return appendOut(id, `[+] timestomped ${args[0]} -> ${args.slice(1).join(' ')}`, 'ok');
     }
     case 'rportfwd': {
       const sub = (args[0]||'').toLowerCase();
-      if (sub === 'add') { await App().StartRportFwd(id, '0.0.0.0', parseInt(args[1]), args[2], parseInt(args[3])); return appendOut(id, `[+] reverse forward: target :${args[1]} -> ${args[2]}:${args[3]}`, 'out'); }
-      if (sub === 'rm') { await App().StopRportFwd(id, parseInt(args[1])); return appendOut(id, `[+] removed reverse forward ${args[1]}`, 'out'); }
+      if (sub === 'add') { await App().StartRportFwd(id, '0.0.0.0', parseInt(args[1]), args[2], parseInt(args[3])); return appendOut(id, `[+] reverse forward: target :${args[1]} -> ${args[2]}:${args[3]}`, 'ok'); }
+      if (sub === 'rm') { await App().StopRportFwd(id, parseInt(args[1])); return appendOut(id, `[+] removed reverse forward ${args[1]}`, 'ok'); }
       const fwds = await App().ListRportFwds(id);
       return appendOut(id, fwds.length ? fwds.map(f => `#${f.id} ${f.bind} -> ${f.forward}`).join('\n') : '[*] no reverse port forwards', 'info');
     }
@@ -1733,14 +1738,14 @@ async function dispatchCmd(kind, id, raw) {
     }
     case 'persist': {
       const sub = (args[0]||'').toLowerCase();
-      if (sub === 'cron') { const r = await App().ScriptPersistCron(id, args.slice(1).join(' ')); return appendOut(id, r.output||r.error, r.error?'err':'out'); }
-      if (sub === 'reg') { const r = await App().ScriptPersistRegRun(id, args[2]||'', args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out'); }
-      if (sub === 'schtask') { const r = await App().ScriptPersistSchedTask(id, args[2]||'', args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out'); }
-      if (sub === 'service') { const r = await App().ScriptPersistService(id, args[2]||'', args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out'); }
-      if (sub === 'ssh-key') { const r = await App().ScriptPersistSSHKey(id, args.slice(1).join(' '), 'root'); return appendOut(id, r.output||r.error, r.error?'err':'out'); }
-      if (sub === 'systemd') { const r = await App().ScriptPersistSystemd(id, args[1]||'', args[2]||''); return appendOut(id, r.output||r.error, r.error?'err':'out'); }
-      if (sub === 'wmi') { const r = await App().ScriptPersistWMI(id, args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out'); }
-      if (sub === 'startup') { const r = await App().ScriptPersistStartup(id, args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out'); }
+      if (sub === 'cron') { const r = await App().ScriptPersistCron(id, args.slice(1).join(' ')); return appendOut(id, r.output||r.error, r.error?'err':'out', true); }
+      if (sub === 'reg') { const r = await App().ScriptPersistRegRun(id, args[2]||'', args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out', true); }
+      if (sub === 'schtask') { const r = await App().ScriptPersistSchedTask(id, args[2]||'', args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out', true); }
+      if (sub === 'service') { const r = await App().ScriptPersistService(id, args[2]||'', args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out', true); }
+      if (sub === 'ssh-key') { const r = await App().ScriptPersistSSHKey(id, args.slice(1).join(' '), 'root'); return appendOut(id, r.output||r.error, r.error?'err':'out', true); }
+      if (sub === 'systemd') { const r = await App().ScriptPersistSystemd(id, args[1]||'', args[2]||''); return appendOut(id, r.output||r.error, r.error?'err':'out', true); }
+      if (sub === 'wmi') { const r = await App().ScriptPersistWMI(id, args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out', true); }
+      if (sub === 'startup') { const r = await App().ScriptPersistStartup(id, args[1]||''); return appendOut(id, r.output||r.error, r.error?'err':'out', true); }
       return appendOut(id, 'usage: persist cron|reg|schtask|service|ssh-key|systemd|wmi|startup [args]', 'err');
     }
     case 'scan': {
@@ -1762,8 +1767,8 @@ async function dispatchCmd(kind, id, raw) {
       if (!shellCmd.trim()) return;
       const r = await App().ExecuteCommand(id, shellCmd).catch(e => ({ error: String(e) }));
       if (r.error) return appendOut(id, `[error] ${r.error}`, 'err');
-      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out');
-      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err');
+      if (r.stdout) appendOut(id, r.stdout.trimEnd(), 'out', true);
+      if (r.stderr) appendOut(id, r.stderr.trimEnd(), 'err', true);
       if (r.status && r.status !== 0) appendOut(id, `[exit ${r.status}]`, 'err');
       return;
     }
@@ -1785,7 +1790,9 @@ function pollBeaconResult(id, taskId, tries = 0) {
     if (t.state === 'completed') {
       const full = await App().GetBeaconTaskResult(taskId).catch(() => null);
       appendOut(id, `[+] task ${taskId.slice(0,8)} completed`, 'ok');
-      appendOut(id, (((full && full.response) || t.response) || '(no output)').trimEnd(), 'out');
+      const response = ((full && full.response) || t.response || '').trimEnd();
+      if (response) appendOut(id, response, 'out', true);
+      else appendOut(id, '(no output)', 'info');
     } else if (t.state === 'failed' || t.state === 'canceled') {
       appendOut(id, `[error] task ${t.state}`, 'err');
     } else {
@@ -1804,7 +1811,7 @@ async function showTasks(id) {
     out += `${(t.id||'').slice(0,8).padEnd(10)}${(t.state||'').padEnd(12)}${(t.createdAt||'').padEnd(10)}${(t.completedAt||'').padEnd(11)}${t.description||''}\n`;
     if (t.response && t.state === 'completed') out += `  > ${t.response.slice(0,200)}\n`;
   });
-  appendOut(id, out.trimEnd(), 'out');
+  appendOut(id, out.trimEnd(), 'info');
 }
 
 function fmtSize(b) { if (!b) return '0B'; if (b<1024) return b+'B'; if (b<1048576) return (b/1024).toFixed(1)+'K'; return (b/1048576).toFixed(1)+'M'; }
@@ -1842,7 +1849,7 @@ async function openInteractiveShell(agentId, obj) {
 
   // Tab: named by machine, with a shell glyph.
   const tab = document.createElement('button'); tab.className = 'interact-tab'; tab.dataset.tid = dockId;
-  tab.innerHTML = `<span>▸ ${esc(host)}</span><span class="close-x" data-cid="${dockId}">x</span>`;
+  tab.innerHTML = `<span data-no-i18n>▸ ${esc(host)}</span><span class="close-x" data-cid="${dockId}">x</span>`;
   tab.addEventListener('click', e => { if (e.target.dataset.cid) closeTab(e.target.dataset.cid); else activateTab(dockId); });
   document.getElementById('interact-tabs').appendChild(tab);
 
@@ -1855,8 +1862,19 @@ async function openInteractiveShell(agentId, obj) {
   document.getElementById('interact-panels').appendChild(panel);
 
   const outEl = document.getElementById(outId), inEl = document.getElementById(inId);
-  const append = t => { if (!outEl) return; outEl.appendChild(document.createTextNode(t)); outEl.scrollTop = outEl.scrollHeight; };
-  const onData = b64 => { try { append(decodeB64(b64)); } catch(e){} };
+  const append = (t, raw = false) => {
+    if (!outEl) return;
+    if (raw) {
+      const span = document.createElement('span');
+      span.dataset.noI18n = '';
+      span.textContent = t;
+      outEl.appendChild(span);
+    } else {
+      outEl.appendChild(document.createTextNode(t));
+    }
+    outEl.scrollTop = outEl.scrollHeight;
+  };
+  const onData = b64 => { try { append(decodeB64(b64), true); } catch(e){} };
   const onClose = () => { append('\n[*] shell closed\n'); if (inEl) inEl.disabled = true; if (window.runtime){ window.runtime.EventsOff(evtOut); window.runtime.EventsOff(evtClose); } };
   if (window.runtime) { window.runtime.EventsOn(evtOut, onData); window.runtime.EventsOn(evtClose, onClose); }
   if (inEl) {
@@ -1923,7 +1941,7 @@ async function openScriptsPanel() {
 
   let sessionOpts = '<option value="">-- Select Pivot Session --</option>';
   sessions.forEach(s => {
-    sessionOpts += `<option value="${s.id}">${s.hostname || s.id.slice(0,8)} (${s.remoteAddress})</option>`;
+    sessionOpts += `<option value="${s.id}" data-no-i18n>${s.hostname || s.id.slice(0,8)} (${s.remoteAddress})</option>`;
   });
 
   let html = `<div class="scripts-panel">
@@ -1954,9 +1972,9 @@ async function openScriptsPanel() {
   for (const [cat, items] of Object.entries(cats)) {
     html += `<div class="scr-cat"><h4>${cat}</h4><div class="scr-btns">`;
     items.forEach(s => {
-      const attckBadge = s.attck ? `<span class="badge-attck">${esc(s.attck)}</span>` : '';
+      const attckBadge = s.attck ? `<span class="badge-attck" data-no-i18n>${esc(s.attck)}</span>` : '';
       const opsecClass = (s.opsec || 'low').toLowerCase();
-      const opsecBadge = s.opsec ? `<span class="badge-opsec opsec-${opsecClass}">${esc(s.opsec)}</span>` : '';
+      const opsecBadge = s.opsec ? `<span class="badge-opsec opsec-${opsecClass}" data-no-i18n>${esc(s.opsec)}</span>` : '';
       html += `<button class="scr-btn" data-method="${esc(s.method)}" title="${esc(s.description)}">
         <span>${esc(s.name)}</span> ${attckBadge} ${opsecBadge}
       </button>`;
@@ -1972,7 +1990,7 @@ async function openScriptsPanel() {
         <div class="scr-output-wrap">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
             <label style="color:var(--cyan);font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase">CONSOLE OUTPUT / PREVIEW</label>
-            <button class="btn small" onclick="document.getElementById('scr-output').textContent='Select a script and click Preview or Execute...';">Clear</button>
+            <button class="btn small" onclick="document.getElementById('scr-output').removeAttribute('data-no-i18n');document.getElementById('scr-output').textContent='Select a script and click Preview or Execute...';">Clear</button>
           </div>
           <pre id="scr-output" class="scr-output">Select a script recipe on the left to configure parameters and run...</pre>
         </div>
@@ -1995,6 +2013,8 @@ async function openScriptsPanel() {
   const btnPreview = document.getElementById('scr-btn-preview');
   const btnExec = document.getElementById('scr-btn-exec');
   const out = document.getElementById('scr-output');
+  const showGuiOutput = text => { delete out.dataset.noI18n; out.textContent = text; };
+  const showRawOutput = text => { out.dataset.noI18n = ''; out.textContent = text; };
 
   function selectScript(method) {
     const s = scriptMap[method];
@@ -2007,9 +2027,9 @@ async function openScriptsPanel() {
     });
 
     // Header info
-    const attckBadge = s.attck ? `<span class="badge-attck">${esc(s.attck)}</span>` : '';
+    const attckBadge = s.attck ? `<span class="badge-attck" data-no-i18n>${esc(s.attck)}</span>` : '';
     const opsecClass = (s.opsec || 'low').toLowerCase();
-    const opsecBadge = s.opsec ? `<span class="badge-opsec opsec-${opsecClass}">${esc(s.opsec)} Noise</span>` : '';
+    const opsecBadge = s.opsec ? `<span class="badge-opsec opsec-${opsecClass}"><span data-no-i18n>${esc(s.opsec)}</span> <span>Noise</span></span>` : '';
     cardTitle.innerHTML = `${esc(s.name)} ${attckBadge} ${opsecBadge}`;
     cardDesc.textContent = s.description;
 
@@ -2028,7 +2048,7 @@ async function openScriptsPanel() {
           const ph = p.placeholder || '';
           inputHtml = `<input id="scr-field-${esc(p.name)}" type="${inputType}" class="scr-input" value="${esc(val)}" placeholder="${esc(ph)}" />`;
         }
-        field.innerHTML = `<label style="color:var(--muted);font-size:11px;font-weight:600">${esc(p.label).toUpperCase()} ${p.required ? '<span style="color:var(--accent)">*</span>' : ''}</label>${inputHtml}`;
+        field.innerHTML = `<label style="color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase">${esc(p.label)} ${p.required ? '<span style="color:var(--accent)">*</span>' : ''}</label>${inputHtml}`;
         formGrid.appendChild(field);
       });
     } else {
@@ -2066,22 +2086,22 @@ async function openScriptsPanel() {
   btnPreview.addEventListener('click', async () => {
     if (!currentScript) return;
     const sid = document.getElementById('scr-session').value;
-    if (!sid) { out.textContent = '[!] Select a pivot session first'; return; }
+    if (!sid) { showGuiOutput('[!] Select a pivot session first'); return; }
 
-    out.textContent = `[*] Generating dry-run preview for ${currentScript.name}...`;
+    showGuiOutput(`[*] Generating dry-run preview for ${currentScript.name}...`);
     btnPreview.disabled = true;
     try {
       const pmap = getParamMap();
       const res = await App().ScriptPreview(sid, currentScript.method, pmap);
       if (res.error) {
-        out.textContent = `[ERROR] ${res.error}`;
+        showGuiOutput(`[ERROR] ${res.error}`);
         out.style.color = 'var(--accent)';
       } else {
-        out.textContent = res.output;
+        showRawOutput(res.output);
         out.style.color = 'var(--cyan)';
       }
     } catch (e) {
-      out.textContent = `[ERROR] ${String(e)}`;
+      showGuiOutput(`[ERROR] ${String(e)}`);
       out.style.color = 'var(--accent)';
     }
     btnPreview.disabled = false;
@@ -2092,12 +2112,12 @@ async function openScriptsPanel() {
   btnExec.addEventListener('click', async () => {
     if (!currentScript) return;
     const sid = document.getElementById('scr-session').value;
-    if (!sid) { out.textContent = '[!] Select a pivot session first'; return; }
+    if (!sid) { showGuiOutput('[!] Select a pivot session first'); return; }
 
     const method = currentScript.method;
     const pmap = getParamMap();
 
-    out.textContent = `[*] Executing ${currentScript.name}...`;
+    showGuiOutput(`[*] Executing ${currentScript.name}...`);
     btnExec.disabled = true;
 
     let result;
@@ -2217,10 +2237,11 @@ async function openScriptsPanel() {
 
     btnExec.disabled = false;
     if (result.error) {
-      out.textContent = `[ERROR] ${result.error}\n\n${result.output || ''}`;
+      showGuiOutput(`[ERROR] ${result.error}\n\n${result.output || ''}`);
       out.style.color = 'var(--accent)';
     } else {
-      out.textContent = `[+] ${result.output || 'Done'}`;
+      if (result.output) showRawOutput(`[+] ${result.output}`);
+      else showGuiOutput('[+] Done');
       out.style.color = 'var(--ok)';
       // Lineage is recorded per-method above (only for agent-deploying recipes),
       // using the correct {parentID, parentHost} record format. No catch-all here.
@@ -2248,7 +2269,10 @@ function pinScripts() {
     const modalBody = document.getElementById('modal-body');
     const dockContent = document.getElementById('scripts-dock-content');
     if (modalBody && dockContent) {
+      const language = window.SliverI18n ? window.SliverI18n.getLanguage() : 'en';
+      if (window.SliverI18n) window.SliverI18n.setLanguage('en');
       dockContent.innerHTML = modalBody.innerHTML;
+      if (window.SliverI18n) window.SliverI18n.setLanguage(language);
       hideModal();
     }
   });
@@ -2359,33 +2383,33 @@ async function runServerCmd(raw) {
     switch (cmd) {
       case 'help': return appendServer(SERVER_HELP, 'info');
       case 'clear': { const o = document.getElementById('sc-out'); if (o) o.innerHTML = ''; return; }
-      case 'version': { const v = await App().GetVersion(); return appendServer(`Sliver v${v.major}.${v.minor}.${v.patch}  ${v.os}/${v.arch}  (${v.compiled||''})`, 'out'); }
+      case 'version': { const v = await App().GetVersion(); return appendServer(`Sliver v${v.major}.${v.minor}.${v.patch}  ${v.os}/${v.arch}  (${v.compiled||''})`, 'info'); }
       case 'sessions': {
         const s = await App().ListSessions(); if (!s.length) return appendServer('no sessions', 'info');
         let o = 'ID           HOST                 USER                 OS/ARCH\n';
         s.forEach(x => o += `${x.id.slice(0,12).padEnd(13)}${(x.hostname||'').slice(0,20).padEnd(21)}${(x.username||'').slice(0,20).padEnd(21)}${x.os}/${x.arch}\n`);
-        return appendServer(o.trimEnd(), 'out');
+        return appendServer(o.trimEnd(), 'info');
       }
       case 'beacons': {
         const b = await App().ListBeacons(); if (!b.length) return appendServer('no beacons', 'info');
         let o = 'ID           HOST                 USER                 INTERVAL\n';
         b.forEach(x => o += `${x.id.slice(0,12).padEnd(13)}${(x.hostname||'').slice(0,20).padEnd(21)}${(x.username||'').slice(0,20).padEnd(21)}${fmtDur(x.interval)}\n`);
-        return appendServer(o.trimEnd(), 'out');
+        return appendServer(o.trimEnd(), 'info');
       }
       case 'jobs': case 'listeners': {
-        if (args[0] === 'kill') { await App().KillJob(parseInt(args[1])); return appendServer(`[+] job ${args[1]} killed`, 'out'); }
+        if (args[0] === 'kill') { await App().KillJob(parseInt(args[1])); return appendServer(`[+] job ${args[1]} killed`, 'ok'); }
         const j = await App().ListJobs(); if (!j.length) return appendServer('no active jobs', 'info');
         let o = 'ID    NAME       PROTO   PORT\n';
         j.forEach(x => o += `${String(x.id).padEnd(6)}${(x.name||'').padEnd(11)}${(x.protocol||'').padEnd(8)}${x.port||''}\n`);
-        return appendServer(o.trimEnd(), 'out');
+        return appendServer(o.trimEnd(), 'info');
       }
       case 'operators': case 'players': {
         const ops = await App().ListOperators(); if (!ops.length) return appendServer('no operators', 'info');
-        return appendServer(ops.map(o => `${o.online?'[online] ':'[offline]'} ${o.name}`).join('\n'), 'out');
+        return appendServer(ops.map(o => `${o.online?'[online] ':'[offline]'} ${o.name}`).join('\n'), 'info');
       }
       case 'loot': {
-        if (args[0] === 'rm') { await App().DeleteLoot(args[1]); return appendServer(`[+] loot ${args[1]} removed`, 'out'); }
-        if (args[0] === 'rename') { if (args.length < 3) return appendServer('usage: loot rename <id> <new-name>', 'err'); await App().RenameLoot(args[1], args.slice(2).join(' ')); return appendServer('[+] loot renamed', 'out'); }
+        if (args[0] === 'rm') { await App().DeleteLoot(args[1]); return appendServer(`[+] loot ${args[1]} removed`, 'ok'); }
+        if (args[0] === 'rename') { if (args.length < 3) return appendServer('usage: loot rename <id> <new-name>', 'err'); await App().RenameLoot(args[1], args.slice(2).join(' ')); return appendServer('[+] loot renamed', 'ok'); }
         const l = await App().GetLoot(); if (!l.length) return appendServer('loot store empty', 'info');
         return appendServer(l.map(x => `${x.id.slice(0,12)}  ${(x.type||'').padEnd(10)} ${x.name}`).join('\n'), 'out');
       }
@@ -2396,9 +2420,9 @@ async function runServerCmd(raw) {
         const all = [...allSessions.map(s => ({kind:'session',obj:s})), ...allBeacons.map(b => ({kind:'beacon',obj:b}))];
         const m = all.find(a => a.obj.id.startsWith(args[0]));
         if (!m) return appendServer(`no session/beacon matching ${args[0]}`, 'err');
-        openInteract(m.kind, m.obj); return appendServer(`[+] interacting with ${m.obj.hostname}`, 'out');
+        openInteract(m.kind, m.obj); return appendServer(`[+] interacting with ${m.obj.hostname}`, 'ok');
       }
-      case 'mtls': { await App().StartMTLSListener({host:'0.0.0.0',port:parseInt(args[0])||8443}); return appendServer(`[+] mTLS listener started on :${parseInt(args[0])||8443}`, 'out'); }
+      case 'mtls': { await App().StartMTLSListener({host:'0.0.0.0',port:parseInt(args[0])||8443}); return appendServer(`[+] mTLS listener started on :${parseInt(args[0])||8443}`, 'ok'); }
       case 'http': { await App().StartHTTPListener({host:'0.0.0.0',port:parseInt(args[0])||80,secure:false}); return appendServer(`[+] HTTP listener started on :${parseInt(args[0])||80}`, 'out'); }
       case 'https': { await App().StartHTTPListener({host:'0.0.0.0',port:parseInt(args[0])||443,secure:true}); return appendServer(`[+] HTTPS listener started on :${parseInt(args[0])||443}`, 'out'); }
       case 'dns': { if (!args.length) return appendServer('usage: dns <domain...>', 'err'); await App().StartDNSListener({domains:args}); return appendServer(`[+] DNS listener for ${args.join(', ')}`, 'out'); }
