@@ -2383,6 +2383,28 @@ function appendServer(text, cls) {
   const s = document.createElement('span'); s.className = cls || 'out'; s.textContent = text + '\n';
   o.appendChild(s); o.scrollTop = o.scrollHeight;
 }
+function appendPivotGraph(graph) {
+  const o = document.getElementById('sc-out'); if (!o) return;
+  const block = document.createElement('span'); block.className = 'info';
+  const walk = (node, depth) => {
+    const line = document.createElement('span');
+    line.appendChild(document.createTextNode('  '.repeat(depth)));
+    const rawName = node.hostname || node.name;
+    if (rawName) {
+      const raw = document.createElement('span'); raw.dataset.noI18n = 'true'; raw.textContent = rawName;
+      line.appendChild(raw);
+    } else {
+      line.appendChild(document.createTextNode('peer '));
+      const raw = document.createElement('span'); raw.dataset.noI18n = 'true'; raw.textContent = node.peerId;
+      line.appendChild(raw);
+    }
+    line.appendChild(document.createTextNode('\n'));
+    block.appendChild(line);
+    (node.children || []).forEach(child => walk(child, depth + 1));
+  };
+  graph.forEach(node => walk(node, 0));
+  o.appendChild(block); o.scrollTop = o.scrollHeight;
+}
 async function runServerCmd(raw) {
   const parts = tok(raw), cmd = (parts[0]||'').toLowerCase(), args = parts.slice(1);
   appendServer(raw, 'cmd');
@@ -2496,8 +2518,7 @@ async function runServerCmd(raw) {
       }
       case 'pivot-graph': case 'pivots': {
         const g = await App().GetPivotGraph(); if (!g.length) return appendServer('no pivots', 'info');
-        const lines = []; const walk = (n, d) => { lines.push(`${'  '.repeat(d)}${n.hostname||n.name||('peer '+n.peerId)}`); (n.children||[]).forEach(c => walk(c, d+1)); };
-        g.forEach(n => walk(n, 0)); return appendServer(lines.join('\n'), 'info');
+        return appendPivotGraph(g);
       }
       case 'wg-client-config': {
         const c = await App().GenerateWGClientConfig();

@@ -4,6 +4,7 @@ window.SliverI18n = (() => {
   const STORAGE_KEY = 'sliver-gui:language';
   const translations = Object.create(null);
   const patterns = [];
+  const applicationErrorRules = [];
   const textCache = new WeakMap();
   const attributeCache = new WeakMap();
   const observedAttributes = ['placeholder', 'title', 'aria-label'];
@@ -786,6 +787,7 @@ Pivot / 隧道（仅限会话）：
     '[+] provider removed': '[+] 提供方已移除',
     'no monitoring providers configured': '尚未配置监控提供方',
     'no pivots': '没有 Pivot',
+    'peer': '对等节点',
     'usage: dll2shellcode <local.dll> <function> [args]': '用法：dll2shellcode <local.dll> <function> [args]',
     'usage: shellcode-encode <local.bin> [arch=amd64] [iterations=1]': '用法：shellcode-encode <local.bin> [arch=amd64] [iterations=1]',
     'usage: c2profile edit <name>': '用法：c2profile edit <name>',
@@ -1000,13 +1002,24 @@ Pivot / 隧道（仅限会话）：
 
   function appError(pattern, translateBody) {
     const source = pattern.source.startsWith('^') ? pattern.source.slice(1) : pattern.source;
-    return {
+    const rule = {
       pattern: new RegExp(`^(?<prefix>\\[(?:error|ERROR|!)\\] )?${source}`, pattern.flags),
       translation: match => {
         const prefix = match.groups.prefix === '[!] ' ? '[!] ' : match.groups.prefix ? '[错误] ' : '';
         return prefix + translateBody(match);
       },
     };
+    applicationErrorRules.push(rule);
+    return rule;
+  }
+
+  function translateApplicationError(text) {
+    for (const rule of applicationErrorRules) {
+      rule.pattern.lastIndex = 0;
+      const match = rule.pattern.exec(text);
+      if (match) return rule.translation(match);
+    }
+    return text;
   }
 
   addPatterns([
@@ -1027,7 +1040,6 @@ Pivot / 隧道（仅限会话）：
       return line.slice(0, 39) + (installed === 'yes' ? '是' : '否').padEnd(11) + line.slice(50);
     }).join('\n') },
     { pattern: /^\[\+\] restarted jobs (?<ids>.*)$/, translation: '[+] 已重启作业 {ids}' },
-    { pattern: /^(?=[\s\S]*(?:^|\n) *peer )(?<nodes>[\s\S]+)$/, translation: match => match.groups.nodes.replace(/(^|\n)( *)peer ([^\n]*)/g, '$1$2对等节点 $3') },
     { pattern: /^ClientIP:         (?<clientIP>[^\n]*)\nClientPrivateKey: (?<clientPrivateKey>[^\n]*)\nClientPubKey:     (?<clientPubKey>[^\n]*)\nServerPubKey:     (?<serverPubKey>[\s\S]*)$/, translation: '客户端 IP：{clientIP}\n客户端私钥：{clientPrivateKey}\n客户端公钥：{clientPubKey}\n服务端公钥：{serverPubKey}' },
     { pattern: /^\[\+\] unique WG IP: (?<ip>.*)$/, translation: '[+] 唯一 WG IP：{ip}' },
     { pattern: /^\[\+\] shellcode saved to (?<path>.*)$/, translation: '[+] shellcode 已保存到 {path}' },
@@ -1123,28 +1135,28 @@ Pivot / 隧道（仅限会话）：
     appError(/^download asset: (?<error>[\s\S]*)$/, match => `下载资产失败：${match.groups.error}`),
     appError(/^asset download returned HTTP (?<status>\d+)$/, match => `资产下载返回 HTTP ${match.groups.status}`),
     appError(/^create install dir: (?<error>[\s\S]*)$/, match => `创建安装目录失败：${match.groups.error}`),
-    appError(/^extract package: (?<error>[\s\S]*)$/, match => `解压软件包失败：${match.groups.error}`),
+    appError(/^extract package: (?<error>[\s\S]*)$/, match => `解压软件包失败：${translateApplicationError(match.groups.error)}`),
     appError(/^gzip reader: (?<error>[\s\S]*)$/, match => `读取 gzip 失败：${match.groups.error}`),
     appError(/^tar read: (?<error>[\s\S]*)$/, match => `读取 tar 失败：${match.groups.error}`),
     appError(/^zip-slip detected: (?<path>[\s\S]*)$/, match => `检测到 zip-slip：${match.groups.path}`),
-    appError(/^mkdir parent (?<path>.*?): (?<error>[\s\S]*)$/, match => `创建父目录 ${match.groups.path} 失败：${match.groups.error}`),
-    appError(/^mkdir (?<path>.*?): (?<error>[\s\S]*)$/, match => `创建目录 ${match.groups.path} 失败：${match.groups.error}`),
-    appError(/^create (?<path>.*?): (?<error>[\s\S]*)$/, match => `创建 ${match.groups.path} 失败：${match.groups.error}`),
-    appError(/^write (?<path>.*?): (?<error>[\s\S]*)$/, match => `写入 ${match.groups.path} 失败：${match.groups.error}`),
+    appError(/^mkdir parent (?<details>[\s\S]*)$/, match => `创建父目录失败：${match.groups.details}`),
+    appError(/^mkdir (?<details>[\s\S]*)$/, match => `创建目录失败：${match.groups.details}`),
+    appError(/^create (?<details>[\s\S]*)$/, match => `创建失败：${match.groups.details}`),
+    appError(/^write (?<details>[\s\S]*)$/, match => `写入失败：${match.groups.details}`),
 
     appError(/^parse manifest: (?<error>[\s\S]*)$/, match => `解析扩展清单失败：${match.groups.error}`),
-    appError(/^read (?<path>.*?): (?<error>[\s\S]*)$/, match => `读取 ${match.groups.path} 失败：${match.groups.error}`),
+    appError(/^read (?<details>[\s\S]*)$/, match => `读取文件失败：${match.groups.details}`),
     appError(/^extension file is empty: (?<path>[\s\S]*)$/, match => `扩展文件为空：${match.groups.path}`),
     appError(/^no extensions installed \((?<dir>[\s\S]*)\)$/, match => `尚未安装扩展（${match.groups.dir}）`),
     appError(/^extension command (?<command>.*?) not found in (?<dir>[\s\S]*)$/, match => `在 ${match.groups.dir} 中未找到扩展命令 ${match.groups.command}`),
     appError(/^missing required argument (?<name>.*?) \((?<type>[^)]*)\)$/, match => `缺少必需参数 ${match.groups.name}（${match.groups.type}）`),
     appError(/^arg (?<name>.*?) must be an integer$/, match => `参数 ${match.groups.name} 必须是整数`),
-    appError(/^arg (?<name>.*?): read file (?<path>.*?): (?<error>[\s\S]*)$/, match => `参数 ${match.groups.name}：读取文件 ${match.groups.path} 失败：${match.groups.error}`),
+    appError(/^arg (?<name>.*?): read file (?<details>[\s\S]*)$/, match => `参数 ${match.groups.name}：读取文件失败：${match.groups.details}`),
     appError(/^unsupported argument type (?<type>[\s\S]*)$/, match => `不支持的参数类型 ${match.groups.type}`),
     appError(/^extension (?<name>.*?) has no binary for (?<goos>[^/]+)\/(?<goarch>[\s\S]*)$/, match => `扩展 ${match.groups.name} 没有适用于 ${match.groups.goos}/${match.groups.goarch} 的二进制文件`),
-    appError(/^register extension: (?<error>[\s\S]*)$/, match => `注册扩展失败：${match.groups.error}`),
+    appError(/^register extension: (?<error>[\s\S]*)$/, match => `注册扩展失败：${translateApplicationError(match.groups.error)}`),
     appError(/^BOF (?<name>.*?) has no depends_on \(coff-loader\) in its manifest$/, match => `BOF ${match.groups.name} 的清单中没有 depends_on（coff-loader）`),
-    appError(/^load dependency (?<name>.*?): (?<error>[\s\S]*)$/, match => `加载依赖 ${match.groups.name} 失败：${match.groups.error}`),
+    appError(/^load dependency (?<name>.*?): (?<error>[\s\S]*)$/, match => `加载依赖 ${match.groups.name} 失败：${translateApplicationError(match.groups.error)}`),
     appError(/^dependency (?<name>.*?) not installed \((?<path>[\s\S]*)\)$/, match => `依赖 ${match.groups.name} 尚未安装（${match.groups.path}）`),
     appError(/^dependency (?<name>.*?) has no commands$/, match => `依赖 ${match.groups.name} 没有命令`),
     appError(/^dependency (?<name>.*?) has no binary for (?<goos>[^/]+)\/(?<goarch>[\s\S]*)$/, match => `依赖 ${match.groups.name} 没有适用于 ${match.groups.goos}/${match.groups.goarch} 的二进制文件`),
