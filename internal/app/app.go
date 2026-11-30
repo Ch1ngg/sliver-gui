@@ -19,6 +19,10 @@ type App struct {
 	client      *sliverclient.Client
 	eventCancel context.CancelFunc
 
+	certificateMu    sync.Mutex
+	certificatePairs map[string]*certificatePair
+	openFileDialog   func(runtime.OpenDialogOptions) (string, error)
+
 	languageMu sync.RWMutex
 	language   string
 
@@ -141,6 +145,10 @@ var dialogTranslations = map[string]string{
 	"Select DLL / shared library to sideload": "选择要侧加载的 DLL / 共享库",
 	"Save registry hive":                      "保存注册表 Hive",
 	"Save shellcode":                          "保存 shellcode",
+	"Choose PEM Certificate":                  "选择 PEM 证书",
+	"PEM Certificate (*.pem, *.crt, *.cer)":   "PEM 证书（*.pem、*.crt、*.cer）",
+	"Choose PEM Private Key":                  "选择 PEM 私钥",
+	"PEM Private Key (*.pem, *.key)":          "PEM 私钥（*.pem、*.key）",
 	"Save encoded shellcode":                  "保存编码后的 shellcode",
 }
 
@@ -161,6 +169,7 @@ func (a *App) startup(ctx context.Context) { a.ctx = ctx }
 func Shutdown(a *App, ctx context.Context) { a.shutdown(ctx) }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.clearCertificatePairs()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.eventCancel != nil {
@@ -225,6 +234,7 @@ func (a *App) Connect(configPath string) ConnectResult {
 	if err != nil {
 		return ConnectResult{Error: localizeConnectionError(lang, err).Error()}
 	}
+	a.clearCertificatePairs()
 	a.mu.Lock()
 	if a.client != nil {
 		a.client.Close()
@@ -249,6 +259,7 @@ func (a *App) Connect(configPath string) ConnectResult {
 }
 
 func (a *App) Disconnect() {
+	a.clearCertificatePairs()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.eventCancel != nil {

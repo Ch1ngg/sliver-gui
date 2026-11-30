@@ -32,6 +32,9 @@ func TestAppFacadeUsesMainDTOs(t *testing.T) {
 	}{
 		{name: "Connect", in: []reflect.Type{reflect.TypeOf("")}, out: []reflect.Type{reflect.TypeOf(ConnectResult{})}},
 		{name: "GenerateImplant", in: []reflect.Type{reflect.TypeOf(GenerateRequest{})}, out: []reflect.Type{reflect.TypeOf(GenerateResult{})}},
+		{name: "StartListener", in: []reflect.Type{reflect.TypeOf(ListenerRequest{})}, out: []reflect.Type{reflect.TypeOf(StartListenerResult{}), reflect.TypeOf((*error)(nil)).Elem()}},
+		{name: "ChooseCertificatePair", out: []reflect.Type{reflect.TypeOf(CertificatePairSelection{}), reflect.TypeOf((*error)(nil)).Elem()}},
+		{name: "StopJobs", in: []reflect.Type{reflect.TypeOf([]uint32{})}, out: []reflect.Type{reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "ListScripts", out: []reflect.Type{reflect.TypeOf([]ScriptInfo{})}},
 		{name: "ArmoryList", out: []reflect.Type{reflect.TypeOf([]ArmoryPackage{}), reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "AppVersion", out: []reflect.Type{reflect.TypeOf(BuildInfo{})}},
@@ -96,6 +99,12 @@ func assertNoInternalAppDTO(t *testing.T, method string, typ reflect.Type, visit
 			assertNoInternalAppDTO(t, method, typ.Field(i).Type, visited)
 		}
 	}
+}
+
+func TestListenerDTOsHaveIdenticalJSONFields(t *testing.T) {
+	assertGenerateJSONShape(t, reflect.TypeOf(ListenerRequest{}), reflect.TypeOf(gui.ListenerRequest{}))
+	assertGenerateJSONShape(t, reflect.TypeOf(JobView{}), reflect.TypeOf(gui.JobView{}))
+	assertGenerateJSONShape(t, reflect.TypeOf(CertificatePairSelection{}), reflect.TypeOf(gui.CertificatePairSelection{}))
 }
 
 func TestGenerateRequestDTOsHaveIdenticalJSONFields(t *testing.T) {

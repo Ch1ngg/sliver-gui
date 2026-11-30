@@ -241,10 +241,13 @@ type IOCEntry struct {
 }
 
 type JobView struct {
-	ID       uint32 `json:"id"`
-	Name     string `json:"name"`
-	Protocol string `json:"protocol"`
-	Port     uint32 `json:"port"`
+	ID          uint32   `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Protocol    string   `json:"protocol"`
+	Port        uint32   `json:"port"`
+	Domains     []string `json:"domains"`
+	ProfileName string   `json:"profileName"`
 }
 
 type KillChainState struct {
@@ -442,6 +445,43 @@ type SessionView struct {
 	LastCheckin string `json:"lastCheckin"`
 	PID         int32  `json:"pid"`
 	IsDead      bool   `json:"isDead"`
+}
+
+type ListenerRequest struct {
+	Kind string `json:"kind"`
+	Host string `json:"host"`
+	Port uint32 `json:"port"`
+
+	TunnelIP        string `json:"tunnelIp"`
+	TCPCommsPort    uint32 `json:"tcpCommsPort"`
+	KeyExchangePort uint32 `json:"keyExchangePort"`
+
+	Domains    string `json:"domains"`
+	Canaries   bool   `json:"canaries"`
+	EnforceOTP bool   `json:"enforceOtp"`
+
+	Domain                 string `json:"domain"`
+	Website                string `json:"website"`
+	LongPollTimeoutSeconds int64  `json:"longPollTimeoutSeconds"`
+	LongPollJitterSeconds  int64  `json:"longPollJitterSeconds"`
+	ACME                   bool   `json:"acme"`
+	RandomizeJARM          bool   `json:"randomizeJarm"`
+	CertificateToken       string `json:"certificateToken"`
+	ProfileName            string `json:"profileName"`
+	Compression            string `json:"compression"`
+	AESKey                 string `json:"aesKey"`
+	AESIV                  string `json:"aesIv"`
+	RC4Key                 string `json:"rc4Key"`
+}
+
+type StartListenerResult struct {
+	Job JobView `json:"job"`
+}
+
+type CertificatePairSelection struct {
+	Token           string `json:"token"`
+	CertificateName string `json:"certificateName"`
+	KeyName         string `json:"keyName"`
 }
 
 type StartDNSReq struct {

@@ -525,6 +525,20 @@ func (a *App) SpawnDll(sessionID, localPath, args, entryPoint string) AssemblyRe
 	return convertAssemblyResultFromGUI(v0)
 }
 
+func (a *App) ChooseCertificatePair() (CertificatePairSelection, error) {
+	selection, err := a.App.ChooseCertificatePair()
+	return CertificatePairSelection(selection), err
+}
+
+func (a *App) StopJobs(ids []uint32) error {
+	return a.App.StopJobs(ids)
+}
+
+func (a *App) StartListener(req ListenerRequest) (StartListenerResult, error) {
+	result, err := a.App.StartListener(gui.ListenerRequest(req))
+	return StartListenerResult{Job: JobView(result.Job)}, err
+}
+
 func (a *App) StartDNSListener(req StartDNSReq) error {
 	return a.App.StartDNSListener(convertStartDNSReqToGUI(req))
 }
