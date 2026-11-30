@@ -309,15 +309,41 @@ function renderEventsList() {
 }
 
 // ── Refresh all agents ─────────────────────────────────────────────────────
+let agentFilter = 'all';
+function visibleAgentNodes() {
+  return [
+    ...(agentFilter === 'beacon' ? [] : allSessions.map(s => ({ kind: 'session', obj: s }))),
+    ...(agentFilter === 'session' ? [] : allBeacons.map(b => ({ kind: 'beacon', obj: b }))),
+  ];
+}
+function updateAgentCount() {
+  const sessions = agentFilter === 'beacon' ? 0 : allSessions.length;
+  const beacons = agentFilter === 'session' ? 0 : allBeacons.length;
+  document.getElementById('agent-count').textContent = `${sessions} sessions | ${beacons} beacons`;
+}
+function setAgentFilter(filter) {
+  agentFilter = filter === 'session' || filter === 'beacon' ? filter : 'all';
+  document.getElementById('view-all-agents-btn').classList.toggle('active', agentFilter === 'all');
+  document.querySelectorAll('.tb-btn[data-view="sessions"],.tb-btn[data-view="beacons"]').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === `${agentFilter}s`);
+  });
+  updateAgentCount();
+  renderTable();
+  if (!document.getElementById('graph-view').classList.contains('hidden')) renderGraph();
+}
 async function refreshAgents() {
   allSessions = await App().ListSessions().catch(() => []) || [];
   allBeacons = await App().ListBeacons().catch(() => []) || [];
   pivotTree = await App().GetPivotGraph().catch(() => []) || [];
-  document.getElementById('agent-count').textContent = `${allSessions.length} sessions | ${allBeacons.length} beacons`;
+  updateAgentCount();
   renderTable();
   if (!document.getElementById('graph-view').classList.contains('hidden')) renderGraph();
 }
 document.getElementById('refresh-all-btn').addEventListener('click', refreshAgents);
+document.getElementById('view-all-agents-btn').addEventListener('click', () => {
+  document.querySelectorAll('.tb-btn').forEach(b => b.classList.remove('active'));
+  setAgentFilter('all');
+});
 
 // ── Table view ─────────────────────────────────────────────────────────────
 // userCell renders the user column, highlighting privileged (SYSTEM/admin/★) agents.
@@ -340,8 +366,7 @@ function renderTable() {
     tr.addEventListener('contextmenu', e => showCtx(e, kind, o));
     body.appendChild(tr);
   };
-  allSessions.forEach(s => row(s, 'session'));
-  allBeacons.forEach(b => row(b, 'beacon'));
+  visibleAgentNodes().forEach(({ kind, obj }) => row(obj, kind));
 }
 
 // ── View toggle ────────────────────────────────────────────────────────────
@@ -413,10 +438,7 @@ function renderGraph() {
   const svg = document.getElementById('graph-svg');
   if (!svg) return;
   try {
-    const nodes = [
-      ...allSessions.map(s => ({ kind:'session', obj:s })),
-      ...allBeacons.map(b  => ({ kind:'beacon',  obj:b })),
-    ];
+    const nodes = visibleAgentNodes();
     const W = svg.clientWidth || 900, H = svg.clientHeight || 460;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const fwX = 74, fwY = H / 2;
@@ -1972,7 +1994,7 @@ document.querySelectorAll('.tb-btn').forEach(btn => {
     const view = btn.dataset.view;
     document.querySelectorAll('.tb-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    if (view === 'sessions' || view === 'beacons') { hideModal(); refreshAgents(); return; }
+    if (view === 'sessions' || view === 'beacons') { hideModal(); setAgentFilter(view === 'sessions' ? 'session' : 'beacon'); return; }
     if (view === 'listeners') openListenersPanel();
     if (view === 'generate') openGeneratePanel();
     if (view === 'builds') openBuildsPanel();
