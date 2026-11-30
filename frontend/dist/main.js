@@ -65,7 +65,7 @@ function uiDialog({ title, message, input, placeholder, okLabel = 'OK', danger =
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)';
     const inputHtml = input
-      ? `<input id="ui-dlg-input" type="text" value="${(placeholder || '').replace(/"/g, '&quot;')}" style="width:100%;box-sizing:border-box;margin-top:10px;padding:7px 9px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:5px;font-size:13px">`
+      ? '<input id="ui-dlg-input" type="text" style="width:100%;box-sizing:border-box;margin-top:10px;padding:7px 9px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:5px;font-size:13px">'
       : '';
     ov.innerHTML = `<div role="dialog" aria-modal="true" ${title ? 'aria-labelledby="ui-dlg-title"' : 'aria-label="Confirmation"'} style="min-width:300px;max-width:440px;background:var(--panel,var(--bg));border:1px solid var(--border);border-radius:8px;padding:18px 18px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4)">
       ${title ? `<div id="ui-dlg-title" style="font-weight:600;font-size:13.5px;margin-bottom:6px">${title}</div>` : ''}
@@ -76,7 +76,7 @@ function uiDialog({ title, message, input, placeholder, okLabel = 'OK', danger =
       </div></div>`;
     document.body.appendChild(ov);
     const inp = ov.querySelector('#ui-dlg-input');
-    if (inp) { inp.focus(); inp.select(); }
+    if (inp) { inp.value = placeholder == null ? '' : String(placeholder); inp.focus(); inp.select(); }
     else ov.querySelector('#ui-dlg-ok').focus();
     const done = val => { ov.remove(); document.removeEventListener('keydown', onKey); resolve(val); };
     const onOk = () => done(input ? (inp.value || '') : true);

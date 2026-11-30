@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/bishopfox/sliver/protobuf/commonpb"
 	"github.com/bishopfox/sliver/protobuf/sliverpb"
@@ -48,6 +50,12 @@ type TransferResult struct {
 	Error string `json:"error,omitempty"`
 }
 
+// remotePathBase returns the final remote path element using both Unix and
+// Windows separators, independently of the operator's host operating system.
+func remotePathBase(remotePath string) string {
+	return path.Base(strings.ReplaceAll(remotePath, `\`, "/"))
+}
+
 func (a *App) DownloadFile(sessionID, remotePath string) TransferResult {
 	client, err := a.requireClient()
 	if err != nil {
@@ -66,7 +74,7 @@ func (a *App) DownloadFile(sessionID, remotePath string) TransferResult {
 		return TransferResult{Error: "decode: " + err.Error()}
 	}
 	savePath, err := a.safeSaveFileDialog(runtime.SaveDialogOptions{
-		DefaultFilename: filepath.Base(remotePath),
+		DefaultFilename: remotePathBase(remotePath),
 		Title:           a.dialogText("Save downloaded file"),
 	})
 	if err != nil || savePath == "" {

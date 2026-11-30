@@ -13,6 +13,9 @@ const browserSource = mainSource.slice(browserStart, browserEnd);
 const closeTabStart = mainSource.indexOf('function closeTab(id)');
 const closeTabEnd = mainSource.indexOf('// ── Command execution', closeTabStart);
 const closeTabSource = mainSource.slice(closeTabStart, closeTabEnd);
+const dialogStart = mainSource.indexOf('function uiDialog(');
+const dialogEnd = mainSource.indexOf('function isPrivileged', dialogStart);
+const dialogSource = mainSource.slice(dialogStart, dialogEnd);
 
 function decodeEntities(value) {
   return String(value).replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);/gi, entity => {
@@ -70,6 +73,7 @@ class MockElement {
     this.attributes.set(name, text);
     if (name === 'id') { this.id = text; this.ownerDocument.register(this); }
     if (name === 'class') this.className = text;
+    if (name === 'value') this.value = text;
     if (name === 'disabled') this.disabled = true;
     if (name.startsWith('data-')) {
       const key = name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
@@ -104,6 +108,7 @@ class MockElement {
   }
   remove() { this.parentNode?.removeChild(this); }
   focus() { this.ownerDocument.activeElement = this; }
+  select() {}
   contains(node) {
     if (node === this) return true;
     return this.children.some(child => child.nodeType === 1 && child.contains(node));
@@ -291,6 +296,7 @@ function createBrowser(options = {}) {
   });
   vm.runInContext(browserSource, context, { filename: 'frontend/dist/main.js#openFileBrowser' });
   vm.runInContext(closeTabSource, context, { filename: 'frontend/dist/main.js#closeTab' });
+  if (options.realUiPrompt) vm.runInContext(dialogSource, context, { filename: 'frontend/dist/main.js#uiDialog' });
   return {
     calls,
     toasts,
@@ -305,6 +311,7 @@ function createBrowser(options = {}) {
       await flush();
     },
     listenerCount: type => document.listenerCount(type),
+    run: expression => vm.runInContext(expression, context),
     dock: () => document.getElementById('fb-dock-files-target'),
     preview: () => document.getElementById('fb-preview-files-target'),
     readArea: () => document.getElementById('fb-read-files-target'),
@@ -573,6 +580,30 @@ test('closing a file tab removes its menu and document listeners without accumul
   await browser.close();
   assert.equal(browser.listenerCount('click'), 0);
   assert.equal(browser.listenerCount('keydown'), 0);
+});
+
+test('uiPrompt preserves entity-like defaults and confirming Rename does not accidentally rename', async () => {
+  const original = 'a&amp;b " <雪>.txt';
+  const browser = createBrowser({
+    realUiPrompt: true,
+    listings: { '/': { path: '/', files: [file(original)] } },
+  });
+  browser.run(`globalThis.testDefault = ${JSON.stringify(original)}`);
+  const promptResult = browser.run("uiPrompt('New name:', globalThis.testDefault)");
+  await flush();
+  assert.equal(browser.document.getElementById('ui-dlg-input').value, original);
+  await browser.document.getElementById('ui-dlg-ok').click();
+  assert.equal(await promptResult, original);
+
+  await browser.open();
+  await browser.row(original).fire('contextmenu');
+  const renameResult = browser.menuButton('rename').click();
+  await flush();
+  assert.equal(browser.document.getElementById('ui-dlg-input').value, original);
+  await browser.document.getElementById('ui-dlg-ok').click();
+  await renameResult;
+  await flush();
+  assert.equal(browser.calls.move.length, 0, 'confirming the unchanged default must not call MoveFile');
 });
 
 test('Rename rejects path traversal, separators, absolute/drive paths and special basenames', async () => {

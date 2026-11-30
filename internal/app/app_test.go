@@ -98,6 +98,30 @@ func TestParseExecuteResponse(t *testing.T) {
 	}
 }
 
+func TestRemotePathBase(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{name: "Windows drive", path: `C:\dir\report.txt`, want: "report.txt"},
+		{name: "Windows UNC", path: `\\server\share\report.txt`, want: "report.txt"},
+		{name: "Unix", path: "/var/tmp/report.txt", want: "report.txt"},
+		{name: "Unix trailing separator", path: "/var/tmp/report.txt/", want: "report.txt"},
+		{name: "Windows trailing separator", path: `C:\dir\report.txt\`, want: "report.txt"},
+		{name: "UNC trailing separator", path: `\\server\share\report.txt\`, want: "report.txt"},
+		{name: "plain filename", path: "report.txt", want: "report.txt"},
+		{name: "Unicode Windows filename", path: `C:\dir\报告.txt`, want: "报告.txt"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := remotePathBase(tt.path); got != tt.want {
+				t.Fatalf("remotePathBase(%q) = %q, want %q", tt.path, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestDecodeDownload(t *testing.T) {
 	// Plain (no encoder) passes through.
 	if got, err := decodeDownload(&sliverpb.Download{Data: []byte("raw")}); err != nil || string(got) != "raw" {
