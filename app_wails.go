@@ -76,6 +76,11 @@ func (a *App) FileBrowserList(sessionID, path string) FileBrowserResult {
 	return convertFileBrowserResultFromGUI(v0)
 }
 
+func (a *App) FileBrowserRoots(sessionID string) FileBrowserRootsResult {
+	v0 := a.App.FileBrowserRoots(sessionID)
+	return convertFileBrowserRootsResultFromGUI(v0)
+}
+
 func (a *App) GenerateImplant(req GenerateRequest) GenerateResult {
 	v0 := a.App.GenerateImplant(convertGenerateRequestToGUI(req))
 	return convertGenerateResultFromGUI(v0)
@@ -656,6 +661,25 @@ func convertFileEntryFromGUISlice(v []gui.FileEntry) []FileEntry {
 
 func convertFileBrowserResultFromGUI(v gui.FileBrowserResult) FileBrowserResult {
 	return FileBrowserResult{Path: v.Path, Files: convertFileEntryFromGUISlice(v.Files), Error: v.Error}
+}
+
+func convertFileRootFromGUI(v gui.FileRoot) FileRoot {
+	return FileRoot(v)
+}
+
+func convertFileRootFromGUISlice(v []gui.FileRoot) []FileRoot {
+	if v == nil {
+		return nil
+	}
+	out := make([]FileRoot, len(v))
+	for i := range v {
+		out[i] = convertFileRootFromGUI(v[i])
+	}
+	return out
+}
+
+func convertFileBrowserRootsResultFromGUI(v gui.FileBrowserRootsResult) FileBrowserRootsResult {
+	return FileBrowserRootsResult{OS: v.OS, Roots: convertFileRootFromGUISlice(v.Roots), Error: v.Error}
 }
 
 func convertGenerateRequestToGUI(v GenerateRequest) gui.GenerateRequest {

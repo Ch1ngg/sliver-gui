@@ -32,6 +32,7 @@ func TestAppFacadeUsesMainDTOs(t *testing.T) {
 	}{
 		{name: "Connect", in: []reflect.Type{reflect.TypeOf("")}, out: []reflect.Type{reflect.TypeOf(ConnectResult{})}},
 		{name: "GenerateImplant", in: []reflect.Type{reflect.TypeOf(GenerateRequest{})}, out: []reflect.Type{reflect.TypeOf(GenerateResult{})}},
+		{name: "FileBrowserRoots", in: []reflect.Type{reflect.TypeOf("")}, out: []reflect.Type{reflect.TypeOf(FileBrowserRootsResult{})}},
 		{name: "StartListener", in: []reflect.Type{reflect.TypeOf(ListenerRequest{})}, out: []reflect.Type{reflect.TypeOf(StartListenerResult{}), reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "ChooseCertificatePair", out: []reflect.Type{reflect.TypeOf(CertificatePairSelection{}), reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "StopJobs", in: []reflect.Type{reflect.TypeOf([]uint32{})}, out: []reflect.Type{reflect.TypeOf((*error)(nil)).Elem()}},
@@ -62,6 +63,34 @@ func TestAppFacadeUsesMainDTOs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestConvertFileBrowserRootsResultFromGUI(t *testing.T) {
+	input := gui.FileBrowserRootsResult{
+		OS: "windows",
+		Roots: []gui.FileRoot{{
+			Name:       "D:",
+			Path:       `D:\`,
+			Label:      "Data",
+			FileSystem: "NTFS",
+			FreeSpace:  4096,
+		}},
+		Error: "partial failure",
+	}
+	want := FileBrowserRootsResult{
+		OS: "windows",
+		Roots: []FileRoot{{
+			Name:       "D:",
+			Path:       `D:\`,
+			Label:      "Data",
+			FileSystem: "NTFS",
+			FreeSpace:  4096,
+		}},
+		Error: "partial failure",
+	}
+	if got := convertFileBrowserRootsResultFromGUI(input); !reflect.DeepEqual(got, want) {
+		t.Fatalf("convertFileBrowserRootsResultFromGUI() = %#v, want %#v", got, want)
 	}
 }
 

@@ -92,6 +92,8 @@ export function FileBrowserDelete(arg1:string,arg2:string):Promise<void>;
 
 export function FileBrowserList(arg1:string,arg2:string):Promise<main.FileBrowserResult>;
 
+export function FileBrowserRoots(arg1:string):Promise<main.FileBrowserRootsResult>;
+
 export function GenerateCleanupScript():Promise<string>;
 
 export function GenerateImplant(arg1:main.GenerateRequest):Promise<main.GenerateResult>;

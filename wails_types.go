@@ -149,6 +149,20 @@ type FileBrowserResult struct {
 	Error string      `json:"error,omitempty"`
 }
 
+type FileRoot struct {
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	Label      string `json:"label"`
+	FileSystem string `json:"fileSystem"`
+	FreeSpace  uint64 `json:"freeSpace"`
+}
+
+type FileBrowserRootsResult struct {
+	OS    string     `json:"os"`
+	Roots []FileRoot `json:"roots"`
+	Error string     `json:"error,omitempty"`
+}
+
 type FileEntry struct {
 	Name  string `json:"name"`
 	IsDir bool   `json:"isDir"`

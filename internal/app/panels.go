@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net"
+	"sort"
 	"strings"
 
 	"github.com/bishopfox/sliver/protobuf/commonpb"
@@ -25,6 +26,71 @@ type FileBrowserResult struct {
 	Path  string      `json:"path"`
 	Files []FileEntry `json:"files"`
 	Error string      `json:"error,omitempty"`
+}
+
+type FileRoot struct {
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	Label      string `json:"label"`
+	FileSystem string `json:"fileSystem"`
+	FreeSpace  uint64 `json:"freeSpace"`
+}
+
+type FileBrowserRootsResult struct {
+	OS    string     `json:"os"`
+	Roots []FileRoot `json:"roots"`
+	Error string     `json:"error,omitempty"`
+}
+
+// FileBrowserRoots returns the target's file-system roots. Windows volumes come
+// from the Mount RPC; Unix-like targets have the single root /.
+func (a *App) FileBrowserRoots(sessionID string) FileBrowserRootsResult {
+	client, err := a.requireClient()
+	if err != nil {
+		return FileBrowserRootsResult{Error: err.Error()}
+	}
+	session, err := a.lookupSession(client, sessionID)
+	if err != nil {
+		return FileBrowserRootsResult{Error: err.Error()}
+	}
+	if session == nil {
+		return FileBrowserRootsResult{Error: fmt.Sprintf("session %q not found", sessionID)}
+	}
+
+	result := FileBrowserRootsResult{OS: session.GetOS()}
+	a.audit.log("file-roots", sessionID, result.OS)
+	if !strings.EqualFold(result.OS, "windows") {
+		result.Roots = []FileRoot{{Name: "/", Path: "/"}}
+		return result
+	}
+
+	mounts, err := a.ListMounts(sessionID)
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	result.Roots = make([]FileRoot, 0, len(mounts))
+	for _, mount := range mounts {
+		result.Roots = append(result.Roots, FileRoot{
+			Name:       mount.MountPoint,
+			Path:       windowsFileRootPath(mount.MountPoint),
+			Label:      mount.Label,
+			FileSystem: mount.FileSystem,
+			FreeSpace:  mount.FreeSpace,
+		})
+	}
+	sort.Slice(result.Roots, func(i, j int) bool {
+		return result.Roots[i].Path < result.Roots[j].Path
+	})
+	return result
+}
+
+func windowsFileRootPath(path string) string {
+	if len(path) == 2 && path[1] == ':' &&
+		((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) {
+		return path + `\`
+	}
+	return path
 }
 
 // FileBrowserList lists files at a path for the visual file browser.

@@ -182,6 +182,10 @@ export function FileBrowserList(arg1, arg2) {
   return window['go']['main']['App']['FileBrowserList'](arg1, arg2);
 }
 
+export function FileBrowserRoots(arg1) {
+  return window['go']['main']['App']['FileBrowserRoots'](arg1);
+}
+
 export function GenerateCleanupScript() {
   return window['go']['main']['App']['GenerateCleanupScript']();
 }
