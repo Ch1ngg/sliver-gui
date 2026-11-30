@@ -25,8 +25,10 @@ func main() {
 
 	err := wails.Run(&options.App{
 		Title:  "Sliver GUI " + Version,
-		Width:  1280,
-		Height: 800,
+		Width:     1600,
+		Height:    900,
+		MinWidth:  1280,
+		MinHeight: 720,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
