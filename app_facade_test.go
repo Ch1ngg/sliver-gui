@@ -1,8 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
+
+	gui "sliver-gui/internal/app"
 )
 
 func TestAppFacadePromotesFrontendMethods(t *testing.T) {
@@ -92,5 +95,60 @@ func assertNoInternalAppDTO(t *testing.T, method string, typ reflect.Type, visit
 		for i := range typ.NumField() {
 			assertNoInternalAppDTO(t, method, typ.Field(i).Type, visited)
 		}
+	}
+}
+
+func TestGenerateRequestDTOsHaveIdenticalJSONFields(t *testing.T) {
+	assertGenerateJSONShape(t, reflect.TypeOf(GenerateRequest{}), reflect.TypeOf(gui.GenerateRequest{}))
+}
+
+func assertGenerateJSONShape(t *testing.T, mainType, internalType reflect.Type) {
+	t.Helper()
+	if mainType.NumField() != internalType.NumField() {
+		t.Fatalf("field count = %d/%d", mainType.NumField(), internalType.NumField())
+	}
+	for i := range mainType.NumField() {
+		mainField := mainType.Field(i)
+		internalField := internalType.Field(i)
+		if mainField.Name != internalField.Name || mainField.Tag.Get("json") != internalField.Tag.Get("json") || mainField.Type.Kind() != internalField.Type.Kind() {
+			t.Errorf("field %d = %v/%v, want matching names, JSON tags, and kinds", i, mainField, internalField)
+		}
+		if mainField.Name == "Shellcode" {
+			assertGenerateJSONShape(t, mainField.Type.Elem(), internalField.Type.Elem())
+		}
+	}
+}
+
+func TestConvertGenerateRequestPreservesCompleteJSON(t *testing.T) {
+	const input = `{
+		"name":"build-1","goos":"windows","goarch":"amd64","format":"shellcode",
+		"c2Url":"mtls://c2.example.test:8888","debug":true,"beacon":true,"interval":30,"jitter":5,
+		"templateName":"custom","connectionStrategy":"rd","reconnectSeconds":0,"pollTimeoutSeconds":8,
+		"maxConnectionErrors":10,"evasion":true,"obfuscateSymbols":false,"netGo":false,"runAtLoad":true,
+		"exports":"Main","canaryDomains":"one.test","httpC2Profile":"web","wgPeerTunIp":"100.64.0.2",
+		"wgKeyExchangePort":1337,"wgTcpCommsPort":8888,"limitDomainJoined":true,
+		"limitDatetime":"2027-01-01","limitHostname":"host","limitUsername":"user",
+		"limitFileExists":"marker","limitLocale":"en-US","shellcode":{
+			"compress":false,"entropy":2,"exitOption":2,"bypass":1,"headers":2,
+			"runInThread":true,"unicode":true,"originalEntryPoint":4096
+		}
+	}`
+	var request GenerateRequest
+	if err := json.Unmarshal([]byte(input), &request); err != nil {
+		t.Fatal(err)
+	}
+	convertedJSON, err := json.Marshal(convertGenerateRequestToGUI(request))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got any
+	if err := json.Unmarshal([]byte(input), &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(convertedJSON, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("converted JSON = %s, want %s", convertedJSON, input)
 	}
 }

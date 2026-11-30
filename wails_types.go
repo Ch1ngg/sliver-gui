@@ -173,6 +173,40 @@ type GenerateRequest struct {
 	Beacon   bool   `json:"beacon"`
 	Interval int64  `json:"interval"`
 	Jitter   int64  `json:"jitter"`
+
+	TemplateName        string            `json:"templateName"`
+	ConnectionStrategy  string            `json:"connectionStrategy"`
+	ReconnectSeconds    *int64            `json:"reconnectSeconds,omitempty"`
+	PollTimeoutSeconds  *int64            `json:"pollTimeoutSeconds,omitempty"`
+	MaxConnectionErrors *int64            `json:"maxConnectionErrors,omitempty"`
+	Evasion             bool              `json:"evasion"`
+	ObfuscateSymbols    *bool             `json:"obfuscateSymbols,omitempty"`
+	NetGo               *bool             `json:"netGo,omitempty"`
+	RunAtLoad           bool              `json:"runAtLoad"`
+	Exports             string            `json:"exports"`
+	CanaryDomains       string            `json:"canaryDomains"`
+	HTTPC2Profile       string            `json:"httpC2Profile"`
+	WGPeerTunIP         string            `json:"wgPeerTunIp"`
+	WGKeyExchangePort   *int64            `json:"wgKeyExchangePort,omitempty"`
+	WGTcpCommsPort      *int64            `json:"wgTcpCommsPort,omitempty"`
+	LimitDomainJoined   bool              `json:"limitDomainJoined"`
+	LimitDatetime       string            `json:"limitDatetime"`
+	LimitHostname       string            `json:"limitHostname"`
+	LimitUsername       string            `json:"limitUsername"`
+	LimitFileExists     string            `json:"limitFileExists"`
+	LimitLocale         string            `json:"limitLocale"`
+	Shellcode           *ShellcodeOptions `json:"shellcode,omitempty"`
+}
+
+type ShellcodeOptions struct {
+	Compress           *bool `json:"compress,omitempty"`
+	Entropy            int64 `json:"entropy"`
+	ExitOption         int64 `json:"exitOption"`
+	Bypass             int64 `json:"bypass"`
+	Headers            int64 `json:"headers"`
+	RunInThread        bool  `json:"runInThread"`
+	Unicode            bool  `json:"unicode"`
+	OriginalEntryPoint int64 `json:"originalEntryPoint"`
 }
 
 type GenerateResult struct {

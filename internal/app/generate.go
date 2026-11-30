@@ -4,8 +4,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"math"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +31,42 @@ type GenerateRequest struct {
 	Beacon   bool   `json:"beacon"`   // generate in beacon mode instead of session mode
 	Interval int64  `json:"interval"` // beacon check-in interval, seconds
 	Jitter   int64  `json:"jitter"`   // beacon jitter, seconds
+
+	TemplateName       string `json:"templateName"`
+	ConnectionStrategy string `json:"connectionStrategy"`
+	// Optional numeric and boolean fields distinguish legacy requests, which
+	// omit them, from explicit zero/false values submitted by the complete UI.
+	ReconnectSeconds    *int64            `json:"reconnectSeconds,omitempty"`
+	PollTimeoutSeconds  *int64            `json:"pollTimeoutSeconds,omitempty"`
+	MaxConnectionErrors *int64            `json:"maxConnectionErrors,omitempty"`
+	Evasion             bool              `json:"evasion"`
+	ObfuscateSymbols    *bool             `json:"obfuscateSymbols,omitempty"`
+	NetGo               *bool             `json:"netGo,omitempty"`
+	RunAtLoad           bool              `json:"runAtLoad"`
+	Exports             string            `json:"exports"`
+	CanaryDomains       string            `json:"canaryDomains"`
+	HTTPC2Profile       string            `json:"httpC2Profile"`
+	WGPeerTunIP         string            `json:"wgPeerTunIp"`
+	WGKeyExchangePort   *int64            `json:"wgKeyExchangePort,omitempty"`
+	WGTcpCommsPort      *int64            `json:"wgTcpCommsPort,omitempty"`
+	LimitDomainJoined   bool              `json:"limitDomainJoined"`
+	LimitDatetime       string            `json:"limitDatetime"`
+	LimitHostname       string            `json:"limitHostname"`
+	LimitUsername       string            `json:"limitUsername"`
+	LimitFileExists     string            `json:"limitFileExists"`
+	LimitLocale         string            `json:"limitLocale"`
+	Shellcode           *ShellcodeOptions `json:"shellcode,omitempty"`
+}
+
+type ShellcodeOptions struct {
+	Compress           *bool `json:"compress,omitempty"`
+	Entropy            int64 `json:"entropy"`
+	ExitOption         int64 `json:"exitOption"`
+	Bypass             int64 `json:"bypass"`
+	Headers            int64 `json:"headers"`
+	RunInThread        bool  `json:"runInThread"`
+	Unicode            bool  `json:"unicode"`
+	OriginalEntryPoint int64 `json:"originalEntryPoint"`
 }
 
 type GenerateResult struct {
@@ -59,21 +100,29 @@ func (a *App) firstHTTPC2ProfileName() (string, error) {
 }
 
 func (a *App) GenerateImplant(req GenerateRequest) GenerateResult {
+	name, err := normalizeGenerateName(req.Name, "Implant name")
+	if err != nil {
+		return GenerateResult{Error: err.Error()}
+	}
+	cfg, err := a.buildImplantConfig(req)
+	if err != nil {
+		return GenerateResult{Error: err.Error()}
+	}
 	client, err := a.requireClient()
 	if err != nil {
 		return GenerateResult{Error: err.Error()}
 	}
-	if strings.TrimSpace(req.C2URL) == "" {
-		return GenerateResult{Error: "a C2 URL is required (select a listener or enter one)"}
+	if strings.TrimSpace(req.HTTPC2Profile) == "" {
+		if hc2, _ := a.firstHTTPC2ProfileName(); hc2 != "" {
+			cfg.HTTPC2ConfigName = hc2
+		}
 	}
-	cfg := a.buildImplantConfig(req)
 	// Build names must be unique in the teamserver DB (UNIQUE constraint on
 	// implant_builds.name). If the operator left the name blank, synthesise a
 	// unique one so repeated generates never collide.
-	autoName := strings.TrimSpace(req.Name) == ""
-	name := strings.TrimSpace(req.Name)
+	autoName := name == ""
 	if autoName {
-		name = fmt.Sprintf("%s-%s-%s", req.GOOS, req.GOARCH, randSuffix())
+		name = fmt.Sprintf("%s-%s-%s", cfg.GOOS, cfg.GOARCH, randSuffix())
 	}
 	genReq := &clientpb.GenerateReq{
 		Name:   name,
@@ -134,15 +183,31 @@ func schemeOf(url string) string {
 }
 
 func formatFromString(s string) clientpb.OutputFormat {
-	switch s {
-	case "shared":
-		return clientpb.OutputFormat_SHARED_LIB
-	case "service":
-		return clientpb.OutputFormat_SERVICE
-	case "shellcode":
-		return clientpb.OutputFormat_SHELLCODE
-	default:
+	format, err := parseOutputFormat(s)
+	if err != nil {
 		return clientpb.OutputFormat_EXECUTABLE
+	}
+	return format
+}
+
+// outputFormatGoArchive is the stable protobuf wire value for GO_ARCHIVE. The
+// pinned Sliver generated code predates the symbolic constant.
+const outputFormatGoArchive = clientpb.OutputFormat(5)
+
+func parseOutputFormat(s string) (clientpb.OutputFormat, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "exe", "executable":
+		return clientpb.OutputFormat_EXECUTABLE, nil
+	case "shared":
+		return clientpb.OutputFormat_SHARED_LIB, nil
+	case "service":
+		return clientpb.OutputFormat_SERVICE, nil
+	case "shellcode":
+		return clientpb.OutputFormat_SHELLCODE, nil
+	case "archive":
+		return outputFormatGoArchive, nil
+	default:
+		return clientpb.OutputFormat_EXECUTABLE, fmt.Errorf("unsupported output format %q", s)
 	}
 }
 
@@ -192,85 +257,356 @@ func (a *App) ListImplantProfiles() ([]ProfileView, error) {
 // SaveImplantProfile persists a new implant profile (reuses the Generate form's
 // request shape).
 func (a *App) SaveImplantProfile(req GenerateRequest) error {
+	name, err := normalizeGenerateName(req.Name, "Profile name")
+	if err != nil {
+		return err
+	}
+	if name == "" {
+		return fmt.Errorf("profile name is required")
+	}
+	cfg, err := a.buildImplantConfig(req)
+	if err != nil {
+		return err
+	}
 	client, err := a.requireClient()
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(req.Name) == "" {
-		return fmt.Errorf("profile name is required")
+	if strings.TrimSpace(req.HTTPC2Profile) == "" {
+		if hc2, _ := a.firstHTTPC2ProfileName(); hc2 != "" {
+			cfg.HTTPC2ConfigName = hc2
+		}
 	}
-	if strings.TrimSpace(req.C2URL) == "" {
-		return fmt.Errorf("a C2 URL is required")
-	}
-	cfg := a.buildImplantConfig(req)
 	_, err = client.RPC.SaveImplantProfile(a.ctx, &clientpb.ImplantProfile{
-		Name:   req.Name,
+		Name:   name,
 		Config: cfg,
 	})
 	return err
 }
 
-// buildImplantConfig turns a GenerateRequest into a complete ImplantConfig with
-// the correct output format, transport Include* flags derived from the C2 URL
-// scheme, a valid HTTP C2 profile name, and beacon settings. Shared by
-// GenerateImplant and SaveImplantProfile so profiles and builds stay consistent.
-func (a *App) buildImplantConfig(req GenerateRequest) *clientpb.ImplantConfig {
+// buildImplantConfig validates and maps a request without performing RPCs.
+// GenerateImplant and SaveImplantProfile call it before acquiring a client so
+// invalid requests cannot cause server-side effects.
+func (a *App) buildImplantConfig(req GenerateRequest) (*clientpb.ImplantConfig, error) {
+	if _, err := normalizeGenerateName(req.Name, "Implant name"); err != nil {
+		return nil, err
+	}
+	goos := strings.ToLower(strings.TrimSpace(req.GOOS))
+	goarch := strings.ToLower(strings.TrimSpace(req.GOARCH))
+	if goos == "" || goarch == "" {
+		return nil, fmt.Errorf("target OS and architecture are required")
+	}
+	format, err := parseOutputFormat(req.Format)
+	if err != nil {
+		return nil, err
+	}
+	c2, err := parseGenerateC2Endpoints(req.C2URL, goos)
+	if err != nil {
+		return nil, err
+	}
+	reconnect, err := secondsToNanoseconds(generateValueOrDefault(req.ReconnectSeconds, 60), "Reconnect interval")
+	if err != nil {
+		return nil, err
+	}
+	pollTimeout, err := secondsToNanoseconds(generateValueOrDefault(req.PollTimeoutSeconds, 360), "Poll timeout")
+	if err != nil {
+		return nil, err
+	}
+	maxErrors := generateValueOrDefault(req.MaxConnectionErrors, 1000)
+	if maxErrors < 0 || maxErrors > math.MaxUint32 {
+		return nil, fmt.Errorf("maximum connection errors must be between 0 and %d", uint64(math.MaxUint32))
+	}
+	wgKeyExchangePort, err := generatePort(generateValueOrDefault(req.WGKeyExchangePort, 1337), "WireGuard key exchange port")
+	if err != nil {
+		return nil, err
+	}
+	wgTCPCommsPort, err := generatePort(generateValueOrDefault(req.WGTcpCommsPort, 8888), "WireGuard TCP communications port")
+	if err != nil {
+		return nil, err
+	}
+	strategy := strings.TrimSpace(req.ConnectionStrategy)
+	switch strategy {
+	case "", "s", "r", "rd":
+	default:
+		return nil, fmt.Errorf("connection strategy must be one of '', 's', 'r', or 'rd'")
+	}
+	exports := splitGenerateList(req.Exports)
+	if (format == clientpb.OutputFormat_SHARED_LIB || format == outputFormatGoArchive) && len(exports) == 0 {
+		return nil, fmt.Errorf("shared libraries and Go archives require at least one export")
+	}
+	canaries := splitGenerateList(req.CanaryDomains)
+	for i := range canaries {
+		if !strings.HasSuffix(canaries[i], ".") {
+			canaries[i] += "."
+		}
+	}
+	templateName := strings.TrimSpace(req.TemplateName)
+	if templateName == "" {
+		templateName = "sliver"
+	}
+	httpC2Profile := strings.TrimSpace(req.HTTPC2Profile)
+	if httpC2Profile == "" {
+		httpC2Profile = "default"
+	}
 	cfg := &clientpb.ImplantConfig{
-		GOOS:             req.GOOS,
-		GOARCH:           req.GOARCH,
-		Debug:            req.Debug,
-		Format:           formatFromString(req.Format),
-		C2:               []*clientpb.ImplantC2{{URL: req.C2URL, Priority: 1}},
-		ObfuscateSymbols: false,
-		// MTLS is always compiled in as a baseline transport. The generated
-		// implant's transports/session.go imports net/url, sync and sliverpb which
-		// only the MTLS/HTTP transports use; an implant that ends up with none of
-		// those (e.g. a TCP/named-pipe pivot, or any config where the scheme flag
-		// doesn't survive to the teamserver) fails to compile with "exit status 1"
-		// on those unused imports. Keeping MTLS on guarantees a buildable implant;
-		// the C2 list drives what is actually dialed, so nothing extra connects.
-		IncludeMTLS: true,
+		GOOS:                goos,
+		GOARCH:              goarch,
+		Debug:               req.Debug,
+		Evasion:             req.Evasion,
+		ObfuscateSymbols:    generateValueOrDefault(req.ObfuscateSymbols, true) && !req.Debug,
+		TemplateName:        templateName,
+		Format:              format,
+		IsSharedLib:         format == clientpb.OutputFormat_SHARED_LIB || format == outputFormatGoArchive,
+		IsService:           format == clientpb.OutputFormat_SERVICE,
+		IsShellcode:         format == clientpb.OutputFormat_SHELLCODE,
+		RunAtLoad:           req.RunAtLoad && format == clientpb.OutputFormat_SHARED_LIB,
+		IsBeacon:            req.Beacon,
+		C2:                  c2,
+		Exports:             exports,
+		CanaryDomains:       canaries,
+		ConnectionStrategy:  strategy,
+		ReconnectInterval:   reconnect,
+		PollTimeout:         pollTimeout,
+		MaxConnectionErrors: uint32(maxErrors),
+		WGPeerTunIP:         strings.TrimSpace(req.WGPeerTunIP),
+		WGKeyExchangePort:   wgKeyExchangePort,
+		WGTcpCommsPort:      wgTCPCommsPort,
+		LimitDomainJoined:   req.LimitDomainJoined,
+		LimitDatetime:       strings.TrimSpace(req.LimitDatetime),
+		LimitHostname:       strings.TrimSpace(req.LimitHostname),
+		LimitUsername:       strings.TrimSpace(req.LimitUsername),
+		LimitFileExists:     strings.TrimSpace(req.LimitFileExists),
+		LimitLocale:         strings.TrimSpace(req.LimitLocale),
+		HTTPC2ConfigName:    httpC2Profile,
+		NetGoEnabled:        generateValueOrDefault(req.NetGo, true),
+		ShellcodeEncoder:    clientpb.ShellcodeEncoder_NONE,
+	}
+	for _, endpoint := range c2 {
+		switch schemeOf(endpoint.URL) {
+		case "mtls":
+			cfg.IncludeMTLS = true
+		case "http", "https":
+			cfg.IncludeHTTP = true
+		case "wg":
+			cfg.IncludeWG = true
+		case "dns":
+			cfg.IncludeDNS = true
+		case "namedpipe":
+			cfg.IncludeNamePipe = true
+		case "tcppivot":
+			cfg.IncludeTCP = true
+		}
 	}
 	if req.Beacon {
-		cfg.IsBeacon = true
 		interval := req.Interval
-		if interval <= 0 {
+		if interval == 0 {
 			interval = 60
 		}
-		cfg.BeaconInterval = interval * int64(time.Second)
-		cfg.BeaconJitter = req.Jitter * int64(time.Second)
+		cfg.BeaconInterval, err = secondsToNanoseconds(interval, "Beacon interval")
+		if err != nil {
+			return nil, err
+		}
+		if interval < 5 {
+			return nil, fmt.Errorf("beacon interval must be at least 5 seconds")
+		}
+		cfg.BeaconJitter, err = secondsToNanoseconds(req.Jitter, "Beacon jitter")
+		if err != nil {
+			return nil, err
+		}
+		if req.Jitter > interval {
+			return nil, fmt.Errorf("beacon jitter cannot exceed the beacon interval")
+		}
 	}
-	if hc2, _ := a.firstHTTPC2ProfileName(); hc2 != "" {
-		cfg.HTTPC2ConfigName = hc2
-	} else {
-		cfg.HTTPC2ConfigName = "default"
+	if format == clientpb.OutputFormat_SHELLCODE {
+		if !supportedShellcodeTarget(goos, goarch) {
+			return nil, fmt.Errorf("shellcode output is not supported for %s/%s", goos, goarch)
+		}
+		cfg.ShellcodeConfig, err = mapShellcodeOptions(req.Shellcode)
+		if err != nil {
+			return nil, err
+		}
 	}
-	switch strings.ToLower(schemeOf(req.C2URL)) {
-	case "http", "https":
-		cfg.IncludeHTTP = true
-	case "dns":
-		cfg.IncludeDNS = true
-	case "wg", "wireguard":
-		cfg.IncludeWG = true
-	case "tcp", "tcp-pivot", "tcppivot":
-		// TCP pivot implants (Sliver scheme "tcp-pivot://") ride the TCP transport.
-		// Also compile in MTLS: a pivot-ONLY implant leaves the generated
-		// transports/session.go with unused imports (net/url, sync, sliverpb) and
-		// fails to build with "exit status 1". Including the MTLS transport keeps
-		// those imports used; the C2 list still holds only the pivot URL, so
-		// nothing else is ever dialed.
-		cfg.IncludeTCP = true
-		cfg.IncludeMTLS = true
-	case "namedpipe", "named-pipe":
-		cfg.IncludeNamePipe = true
-		cfg.IncludeMTLS = true
+	return cfg, nil
+}
+
+var (
+	generateNamePattern = regexp.MustCompile(`^[\p{L}\p{N}._-]+$`)
+	c2SchemePattern     = regexp.MustCompile(`^[a-z][a-z0-9+.-]*://`)
+)
+
+func normalizeGenerateName(name, label string) (string, error) {
+	normalized := strings.ToLower(strings.TrimSpace(name))
+	if normalized == "" {
+		return "", nil
+	}
+	if !generateNamePattern.MatchString(normalized) {
+		return "", fmt.Errorf("%s must be alphanumeric or use '.', '-', and '_' only", label)
+	}
+	if normalized == "." || strings.HasPrefix(normalized, "..") {
+		return "", fmt.Errorf("%s cannot be '.', '..', or start with '..'", label)
+	}
+	return normalized, nil
+}
+
+func generateValueOrDefault[T any](value *T, fallback T) T {
+	if value != nil {
+		return *value
+	}
+	return fallback
+}
+
+func secondsToNanoseconds(seconds int64, label string) (int64, error) {
+	if seconds < 0 || seconds > math.MaxInt64/int64(time.Second) {
+		return 0, fmt.Errorf("%s must be a non-negative whole number of seconds that fits in nanoseconds", label)
+	}
+	return seconds * int64(time.Second), nil
+}
+
+func generatePort(port int64, label string) (uint32, error) {
+	if port < 1 || port > 65535 {
+		return 0, fmt.Errorf("%s must be between 1 and 65535", label)
+	}
+	return uint32(port), nil
+}
+
+func splitGenerateList(raw string) []string {
+	values := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' })
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if value = strings.TrimSpace(value); value != "" {
+			result = append(result, value)
+		}
+	}
+	return result
+}
+
+func parseGenerateC2Endpoints(raw, targetOS string) ([]*clientpb.ImplantC2, error) {
+	values := splitGenerateList(raw)
+	if len(values) == 0 {
+		return nil, fmt.Errorf("at least one C2 endpoint is required")
+	}
+	endpoints := make([]*clientpb.ImplantC2, 0, len(values))
+	for i, value := range values {
+		normalized := strings.TrimSpace(value)
+		lower := strings.ToLower(normalized)
+		if strings.HasPrefix(lower, "namedpipe://") || strings.HasPrefix(lower, "named-pipe://") {
+			normalized = strings.ReplaceAll(normalized, `\`, "/")
+		}
+		if !c2SchemePattern.MatchString(strings.ToLower(normalized)) {
+			normalized = "mtls://" + normalized
+		}
+		parsed, err := url.Parse(normalized)
+		if err != nil {
+			if strings.Contains(strings.ToLower(err.Error()), "invalid port") {
+				return nil, fmt.Errorf("invalid C2 port in %q", value)
+			}
+			return nil, fmt.Errorf("invalid C2 endpoint %q: %w", value, err)
+		}
+		switch strings.ToLower(parsed.Scheme) {
+		case "tcp", "tcp-pivot", "tcppivot":
+			parsed.Scheme = "tcppivot"
+		case "wireguard", "wg":
+			parsed.Scheme = "wg"
+		case "named-pipe", "namedpipe":
+			parsed.Scheme = "namedpipe"
+		case "mtls", "http", "https", "dns":
+			parsed.Scheme = strings.ToLower(parsed.Scheme)
+		default:
+			return nil, fmt.Errorf("unsupported C2 protocol %q", parsed.Scheme)
+		}
+		if parsed.Hostname() == "" {
+			return nil, fmt.Errorf("C2 endpoint requires a host: %s", value)
+		}
+		if port := parsed.Port(); port != "" {
+			portNumber, err := strconv.ParseUint(port, 10, 16)
+			if err != nil || portNumber == 0 {
+				return nil, fmt.Errorf("invalid C2 port in %q", value)
+			}
+		}
+		defaultPort := ""
+		switch parsed.Scheme {
+		case "mtls":
+			defaultPort = "8888"
+		case "wg":
+			defaultPort = "53"
+		case "tcppivot":
+			defaultPort = "9898"
+		}
+		if defaultPort != "" && parsed.Port() == "" {
+			parsed.Host = net.JoinHostPort(parsed.Hostname(), defaultPort)
+		}
+		if parsed.Scheme == "namedpipe" {
+			if targetOS != "windows" {
+				return nil, fmt.Errorf("named pipe C2 is supported only for Windows targets")
+			}
+			if !strings.HasPrefix(strings.ToLower(parsed.Path), "/pipe/") {
+				return nil, fmt.Errorf("named pipe endpoints must include a /pipe/ path")
+			}
+		}
+		if (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Path == "" {
+			parsed.Path = "/"
+		}
+		endpoints = append(endpoints, &clientpb.ImplantC2{
+			Priority: uint32(i),
+			URL:      parsed.String(),
+		})
+	}
+	return endpoints, nil
+}
+
+func supportedShellcodeTarget(goos, goarch string) bool {
+	switch goos {
+	case "windows":
+		return goarch == "amd64" || goarch == "386"
+	case "darwin":
+		return goarch == "arm64"
+	case "linux":
+		return goarch == "amd64" || goarch == "arm64"
 	default:
-		cfg.IncludeMTLS = true
+		return false
 	}
-	if req.GOOS != "windows" && cfg.Format == clientpb.OutputFormat_SERVICE {
-		cfg.Format = clientpb.OutputFormat_EXECUTABLE
+}
+
+func mapShellcodeOptions(options *ShellcodeOptions) (*clientpb.ShellcodeConfig, error) {
+	if options == nil {
+		options = &ShellcodeOptions{
+			Entropy:    3,
+			ExitOption: 1,
+			Bypass:     3,
+			Headers:    1,
+		}
 	}
-	return cfg
+	for _, field := range []struct {
+		name  string
+		value int64
+		max   int64
+	}{
+		{name: "Shellcode entropy", value: options.Entropy, max: 3},
+		{name: "Shellcode exit option", value: options.ExitOption, max: 3},
+		{name: "Shellcode bypass", value: options.Bypass, max: 3},
+		{name: "Shellcode headers", value: options.Headers, max: 2},
+	} {
+		if field.value < 1 || field.value > field.max {
+			return nil, fmt.Errorf("%s must be between 1 and %d", field.name, field.max)
+		}
+	}
+	if options.OriginalEntryPoint < 0 || options.OriginalEntryPoint > math.MaxUint32 {
+		return nil, fmt.Errorf("original entry point must be between 0 and %d", uint64(math.MaxUint32))
+	}
+	compress := uint32(1)
+	if generateValueOrDefault(options.Compress, true) {
+		compress = 2
+	}
+	return &clientpb.ShellcodeConfig{
+		Entropy:  uint32(options.Entropy),
+		Compress: compress,
+		ExitOpt:  uint32(options.ExitOption),
+		Bypass:   uint32(options.Bypass),
+		Headers:  uint32(options.Headers),
+		Thread:   options.RunInThread,
+		Unicode:  options.Unicode,
+		OEP:      uint32(options.OriginalEntryPoint),
+	}, nil
 }
 
 func (a *App) DeleteImplantProfile(name string) error {

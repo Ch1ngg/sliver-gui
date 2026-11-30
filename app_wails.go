@@ -645,7 +645,51 @@ func convertFileBrowserResultFromGUI(v gui.FileBrowserResult) FileBrowserResult 
 }
 
 func convertGenerateRequestToGUI(v GenerateRequest) gui.GenerateRequest {
-	return gui.GenerateRequest(v)
+	converted := gui.GenerateRequest{
+		Name:                v.Name,
+		GOOS:                v.GOOS,
+		GOARCH:              v.GOARCH,
+		Format:              v.Format,
+		C2URL:               v.C2URL,
+		Debug:               v.Debug,
+		Beacon:              v.Beacon,
+		Interval:            v.Interval,
+		Jitter:              v.Jitter,
+		TemplateName:        v.TemplateName,
+		ConnectionStrategy:  v.ConnectionStrategy,
+		ReconnectSeconds:    v.ReconnectSeconds,
+		PollTimeoutSeconds:  v.PollTimeoutSeconds,
+		MaxConnectionErrors: v.MaxConnectionErrors,
+		Evasion:             v.Evasion,
+		ObfuscateSymbols:    v.ObfuscateSymbols,
+		NetGo:               v.NetGo,
+		RunAtLoad:           v.RunAtLoad,
+		Exports:             v.Exports,
+		CanaryDomains:       v.CanaryDomains,
+		HTTPC2Profile:       v.HTTPC2Profile,
+		WGPeerTunIP:         v.WGPeerTunIP,
+		WGKeyExchangePort:   v.WGKeyExchangePort,
+		WGTcpCommsPort:      v.WGTcpCommsPort,
+		LimitDomainJoined:   v.LimitDomainJoined,
+		LimitDatetime:       v.LimitDatetime,
+		LimitHostname:       v.LimitHostname,
+		LimitUsername:       v.LimitUsername,
+		LimitFileExists:     v.LimitFileExists,
+		LimitLocale:         v.LimitLocale,
+	}
+	if v.Shellcode != nil {
+		converted.Shellcode = &gui.ShellcodeOptions{
+			Compress:           v.Shellcode.Compress,
+			Entropy:            v.Shellcode.Entropy,
+			ExitOption:         v.Shellcode.ExitOption,
+			Bypass:             v.Shellcode.Bypass,
+			Headers:            v.Shellcode.Headers,
+			RunInThread:        v.Shellcode.RunInThread,
+			Unicode:            v.Shellcode.Unicode,
+			OriginalEntryPoint: v.Shellcode.OriginalEntryPoint,
+		}
+	}
+	return converted
 }
 
 func convertGenerateResultFromGUI(v gui.GenerateResult) GenerateResult {

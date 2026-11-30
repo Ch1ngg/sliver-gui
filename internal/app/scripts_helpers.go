@@ -310,13 +310,16 @@ func (a *App) autoGenerate(osTarget, arch, profileOrURL string, isBeacon bool) (
 	var config *clientpb.ImplantConfig
 	if strings.Contains(profileOrURL, "://") {
 		// Raw C2 URL — build a config directly (no saved profile needed).
-		config = a.buildImplantConfig(GenerateRequest{
+		config, err = a.buildImplantConfig(GenerateRequest{
 			GOOS:   osTarget,
 			GOARCH: arch,
 			Format: "exe",
 			C2URL:  profileOrURL,
 			Beacon: isBeacon,
 		})
+		if err != nil {
+			return nil, "", err
+		}
 	} else {
 		config, err = a.profileConfig(profileOrURL)
 		if err != nil {

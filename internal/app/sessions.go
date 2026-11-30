@@ -448,7 +448,7 @@ func (a *App) profileConfig(name string) (*clientpb.ImplantConfig, error) {
 			if req.C2URL == "" {
 				return nil, fmt.Errorf("profile %q has no C2 URL", name)
 			}
-			return a.buildImplantConfig(req), nil
+			return a.buildImplantConfig(req)
 		}
 	}
 	return nil, fmt.Errorf("implant profile %q not found — create one in the Profiles panel first", name)
