@@ -62,6 +62,10 @@ export function ChooseCertificatePair() {
   return window['go']['main']['App']['ChooseCertificatePair']();
 }
 
+export function ChooseLocalFile(arg1) {
+  return window['go']['main']['App']['ChooseLocalFile'](arg1);
+}
+
 export function Chown(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['Chown'](arg1, arg2, arg3, arg4);
 }
@@ -92,6 +96,10 @@ export function ConvertDLLToShellcode(arg1, arg2, arg3) {
 
 export function CopyFile(arg1, arg2, arg3) {
   return window['go']['main']['App']['CopyFile'](arg1, arg2, arg3);
+}
+
+export function CreateWebsite(arg1, arg2) {
+  return window['go']['main']['App']['CreateWebsite'](arg1, arg2);
 }
 
 export function CurrentTokenOwner(arg1) {
@@ -284,6 +292,10 @@ export function GetSystem(arg1, arg2, arg3) {
 
 export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
+}
+
+export function GetWebsite(arg1) {
+  return window['go']['main']['App']['GetWebsite'](arg1);
 }
 
 export function GrepFiles(arg1, arg2, arg3, arg4) {
@@ -516,6 +528,10 @@ export function ProcessDump(arg1, arg2) {
 
 export function ReadRemoteFile(arg1, arg2) {
   return window['go']['main']['App']['ReadRemoteFile'](arg1, arg2);
+}
+
+export function ReadWebsiteContent(arg1, arg2) {
+  return window['go']['main']['App']['ReadWebsiteContent'](arg1, arg2);
 }
 
 export function RecentAudit(arg1) {
@@ -936,4 +952,8 @@ export function WGStopPortForward(arg1, arg2) {
 
 export function WGStopSocks(arg1, arg2) {
   return window['go']['main']['App']['WGStopSocks'](arg1, arg2);
+}
+
+export function WriteRemoteTextFile(arg1, arg2, arg3) {
+  return window['go']['main']['App']['WriteRemoteTextFile'](arg1, arg2, arg3);
 }

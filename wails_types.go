@@ -553,6 +553,18 @@ type WGSocksView struct {
 	LocalAddr string `json:"localAddr"`
 }
 
+type WebsiteContentView struct {
+	Path        string `json:"path"`
+	ContentType string `json:"contentType"`
+	Size        uint64 `json:"size"`
+}
+
+type WebsiteDetail struct {
+	ID       string               `json:"id"`
+	Name     string               `json:"name"`
+	Contents []WebsiteContentView `json:"contents"`
+}
+
 type WebsiteView struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`

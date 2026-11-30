@@ -166,6 +166,11 @@ func (a *App) GetVersion() (VersionInfo, error) {
 	return convertVersionInfoFromGUI(v0), v1
 }
 
+func (a *App) GetWebsite(name string) (WebsiteDetail, error) {
+	v0, v1 := a.App.GetWebsite(name)
+	return convertWebsiteDetailFromGUI(v0), v1
+}
+
 func (a *App) Ifconfig(sessionID string) ([]NetInterfaceView, error) {
 	v0, v1 := a.App.Ifconfig(sessionID)
 	return convertNetInterfaceViewFromGUISlice(v0), v1
@@ -1321,6 +1326,25 @@ func convertWGSocksViewFromGUISlice(v []gui.WGSocksView) []WGSocksView {
 		out[i] = convertWGSocksViewFromGUI(v[i])
 	}
 	return out
+}
+
+func convertWebsiteContentViewFromGUI(v gui.WebsiteContentView) WebsiteContentView {
+	return WebsiteContentView(v)
+}
+
+func convertWebsiteContentViewFromGUISlice(v []gui.WebsiteContentView) []WebsiteContentView {
+	if v == nil {
+		return nil
+	}
+	out := make([]WebsiteContentView, len(v))
+	for i := range v {
+		out[i] = convertWebsiteContentViewFromGUI(v[i])
+	}
+	return out
+}
+
+func convertWebsiteDetailFromGUI(v gui.WebsiteDetail) WebsiteDetail {
+	return WebsiteDetail{ID: v.ID, Name: v.Name, Contents: convertWebsiteContentViewFromGUISlice(v.Contents)}
 }
 
 func convertWebsiteViewFromGUI(v gui.WebsiteView) WebsiteView {

@@ -32,6 +32,8 @@ export function Chmod(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function ChooseCertificatePair():Promise<main.CertificatePairSelection>;
 
+export function ChooseLocalFile(arg1:string):Promise<string>;
+
 export function Chown(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function Chtimes(arg1:string,arg2:string,arg3:number,arg4:number):Promise<void>;
@@ -47,6 +49,8 @@ export function Connect(arg1:string):Promise<main.ConnectResult>;
 export function ConvertDLLToShellcode(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function CopyFile(arg1:string,arg2:string,arg3:string):Promise<number>;
+
+export function CreateWebsite(arg1:string,arg2:string):Promise<void>;
 
 export function CurrentTokenOwner(arg1:string):Promise<string>;
 
@@ -143,6 +147,8 @@ export function GetSessionTextEncoding(arg1:string):Promise<string>;
 export function GetSystem(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function GetVersion():Promise<main.VersionInfo>;
+
+export function GetWebsite(arg1:string):Promise<main.WebsiteDetail>;
 
 export function GrepFiles(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<string>;
 
@@ -259,6 +265,8 @@ export function ProcessBrowserList(arg1:string):Promise<main.ProcessBrowserResul
 export function ProcessDump(arg1:string,arg2:number):Promise<main.TransferResult>;
 
 export function ReadRemoteFile(arg1:string,arg2:string):Promise<string>;
+
+export function ReadWebsiteContent(arg1:string,arg2:string):Promise<string>;
 
 export function RecentAudit(arg1:number):Promise<Array<main.auditEntry>>;
 
@@ -469,3 +477,5 @@ export function WGStartSocks(arg1:string,arg2:number):Promise<void>;
 export function WGStopPortForward(arg1:string,arg2:number):Promise<void>;
 
 export function WGStopSocks(arg1:string,arg2:number):Promise<void>;
+
+export function WriteRemoteTextFile(arg1:string,arg2:string,arg3:string):Promise<void>;

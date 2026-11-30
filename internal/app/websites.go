@@ -1,9 +1,12 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/bishopfox/sliver/protobuf/clientpb"
 	"github.com/bishopfox/sliver/protobuf/commonpb"
@@ -31,6 +34,116 @@ func (a *App) ListWebsites() ([]WebsiteView, error) {
 		out = append(out, WebsiteView{ID: w.ID, Name: w.Name, Paths: len(w.Contents)})
 	}
 	return out, nil
+}
+
+const maxWebsiteContentSize = 2 << 20
+
+type WebsiteContentView struct {
+	Path        string `json:"path"`
+	ContentType string `json:"contentType"`
+	Size        uint64 `json:"size"`
+}
+
+type WebsiteDetail struct {
+	ID       string               `json:"id"`
+	Name     string               `json:"name"`
+	Contents []WebsiteContentView `json:"contents"`
+}
+
+func (a *App) website(name string) (*clientpb.Website, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, fmt.Errorf("website name is required")
+	}
+	client, err := a.requireClient()
+	if err != nil {
+		return nil, err
+	}
+	website, err := client.RPC.Website(a.ctx, &clientpb.Website{Name: name})
+	if err != nil {
+		return nil, err
+	}
+	if website == nil {
+		return nil, fmt.Errorf("website %s was not found", name)
+	}
+	return website, nil
+}
+
+// GetWebsite returns website and content metadata without returning content
+// bytes to the frontend.
+func (a *App) GetWebsite(name string) (WebsiteDetail, error) {
+	website, err := a.website(name)
+	if err != nil {
+		return WebsiteDetail{}, err
+	}
+	detail := WebsiteDetail{
+		ID:       website.ID,
+		Name:     website.Name,
+		Contents: make([]WebsiteContentView, 0, len(website.Contents)),
+	}
+	for path, content := range website.Contents {
+		if content == nil {
+			detail.Contents = append(detail.Contents, WebsiteContentView{Path: path})
+			continue
+		}
+		contentPath := content.Path
+		if contentPath == "" {
+			contentPath = path
+		}
+		detail.Contents = append(detail.Contents, WebsiteContentView{
+			Path:        contentPath,
+			ContentType: content.ContentType,
+			Size:        content.Size,
+		})
+	}
+	sort.Slice(detail.Contents, func(i, j int) bool {
+		return detail.Contents[i].Path < detail.Contents[j].Path
+	})
+	return detail, nil
+}
+
+// ReadWebsiteContent returns one text preview, capped at 2 MiB before decoding.
+func (a *App) ReadWebsiteContent(name, path string) (string, error) {
+	if path == "" {
+		return "", fmt.Errorf("website content path is required")
+	}
+	website, err := a.website(name)
+	if err != nil {
+		return "", err
+	}
+	content := website.Contents[path]
+	if content == nil {
+		return "", fmt.Errorf("website content %s was not found", path)
+	}
+	if content.Size > maxWebsiteContentSize || len(content.Content) > maxWebsiteContentSize {
+		return "", fmt.Errorf("website content exceeds the 2 MiB preview limit")
+	}
+	return decodeText(content.Content), nil
+}
+
+// CreateWebsite creates a hosted website by adding its initial index page.
+func (a *App) CreateWebsite(name, html string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("website name is required")
+	}
+	if html == "" {
+		return fmt.Errorf("initial website content is required")
+	}
+	client, err := a.requireClient()
+	if err != nil {
+		return err
+	}
+	data := []byte(html)
+	const path = "/index.html"
+	a.audit.log("website-create", name, path)
+	_, err = client.RPC.WebsiteAddContent(a.ctx, &clientpb.WebsiteAddContent{
+		Name: name,
+		Contents: map[string]*clientpb.WebContent{
+			path: {Path: path, ContentType: http.DetectContentType(data), Content: data, Size: uint64(len(data))},
+		},
+	})
+	return err
 }
 
 func (a *App) RemoveWebsite(name string) error {

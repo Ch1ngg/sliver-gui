@@ -7,6 +7,7 @@ import (
 
 	"github.com/bishopfox/sliver/protobuf/commonpb"
 	"github.com/bishopfox/sliver/protobuf/sliverpb"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // ─── File Browser ────────────────────────────────────────────────────────────
@@ -22,6 +23,42 @@ type FileInfo struct {
 	IsDir bool   `json:"isDir"`
 	Size  int64  `json:"size"`
 	Mode  string `json:"mode"`
+}
+
+// ChooseLocalFile opens a native single-file picker and returns the selected
+// operator-local path. An empty path means the operator cancelled the dialog.
+func (a *App) ChooseLocalFile(title string) (string, error) {
+	openDialog := a.safeOpenFileDialog
+	if a.openFileDialog != nil {
+		openDialog = a.openFileDialog
+	}
+	if title == "" {
+		title = "Select file"
+	}
+	return openDialog(runtime.OpenDialogOptions{Title: a.dialogText(title)})
+}
+
+// WriteRemoteTextFile creates a remote text file with the exact UTF-8 bytes of
+// content. The destination may include directories, but must name a file.
+func (a *App) WriteRemoteTextFile(sessionID, path, content string) error {
+	if path == "" || strings.ContainsRune(path, '\x00') || strings.HasSuffix(path, "/") || strings.HasSuffix(path, `\`) {
+		return fmt.Errorf("remote text file path must end in a valid basename")
+	}
+	switch remotePathBase(path) {
+	case "", ".", "..", "/", `\`:
+		return fmt.Errorf("remote text file path must end in a valid basename")
+	}
+
+	client, err := a.requireClient()
+	if err != nil {
+		return err
+	}
+	_, err = client.RPC.Upload(a.ctx, &sliverpb.UploadReq{
+		Path:    path,
+		Data:    []byte(content),
+		Request: &commonpb.Request{SessionID: sessionID},
+	})
+	return err
 }
 
 func (a *App) ListFiles(sessionID, path string) LsResult {

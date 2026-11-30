@@ -16,6 +16,11 @@ func TestAppFacadePromotesFrontendMethods(t *testing.T) {
 		"ListScripts",
 		"ArmoryList",
 		"AppVersion",
+		"ChooseLocalFile",
+		"WriteRemoteTextFile",
+		"GetWebsite",
+		"ReadWebsiteContent",
+		"CreateWebsite",
 	} {
 		if _, ok := appType.MethodByName(name); !ok {
 			t.Errorf("Wails-bound App does not expose %s", name)
@@ -35,6 +40,7 @@ func TestAppFacadeUsesMainDTOs(t *testing.T) {
 		{name: "FileBrowserRoots", in: []reflect.Type{reflect.TypeOf("")}, out: []reflect.Type{reflect.TypeOf(FileBrowserRootsResult{})}},
 		{name: "StartListener", in: []reflect.Type{reflect.TypeOf(ListenerRequest{})}, out: []reflect.Type{reflect.TypeOf(StartListenerResult{}), reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "ChooseCertificatePair", out: []reflect.Type{reflect.TypeOf(CertificatePairSelection{}), reflect.TypeOf((*error)(nil)).Elem()}},
+		{name: "GetWebsite", in: []reflect.Type{reflect.TypeOf("")}, out: []reflect.Type{reflect.TypeOf(WebsiteDetail{}), reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "StopJobs", in: []reflect.Type{reflect.TypeOf([]uint32{})}, out: []reflect.Type{reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "ListScripts", out: []reflect.Type{reflect.TypeOf([]ScriptInfo{})}},
 		{name: "ArmoryList", out: []reflect.Type{reflect.TypeOf([]ArmoryPackage{}), reflect.TypeOf((*error)(nil)).Elem()}},
@@ -91,6 +97,28 @@ func TestConvertFileBrowserRootsResultFromGUI(t *testing.T) {
 	}
 	if got := convertFileBrowserRootsResultFromGUI(input); !reflect.DeepEqual(got, want) {
 		t.Fatalf("convertFileBrowserRootsResultFromGUI() = %#v, want %#v", got, want)
+	}
+}
+
+func TestConvertWebsiteDetailFromGUI(t *testing.T) {
+	input := gui.WebsiteDetail{
+		ID:   "website-id",
+		Name: "docs",
+		Contents: []gui.WebsiteContentView{
+			{Path: "/index.html", ContentType: "text/html; charset=utf-8", Size: 128},
+			{Path: "/about.txt", ContentType: "text/plain; charset=utf-8", Size: 64},
+		},
+	}
+	want := WebsiteDetail{
+		ID:   "website-id",
+		Name: "docs",
+		Contents: []WebsiteContentView{
+			{Path: "/index.html", ContentType: "text/html; charset=utf-8", Size: 128},
+			{Path: "/about.txt", ContentType: "text/plain; charset=utf-8", Size: 64},
+		},
+	}
+	if got := convertWebsiteDetailFromGUI(input); !reflect.DeepEqual(got, want) {
+		t.Fatalf("convertWebsiteDetailFromGUI() = %#v, want %#v", got, want)
 	}
 }
 
