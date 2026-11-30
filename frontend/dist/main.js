@@ -2046,6 +2046,7 @@ document.querySelectorAll('.tb-btn').forEach(btn => {
     btn.classList.add('active');
     if (view === 'sessions' || view === 'beacons') { hideModal(); setAgentFilter(view === 'sessions' ? 'session' : 'beacon'); return; }
     if (view === 'listeners') openListenersPanel();
+    if (view === 'websites') openWebsitesPanel();
     if (view === 'generate') openGeneratePanel();
     if (view === 'builds') openBuildsPanel();
     if (view === 'profiles') openProfilesPanel();
@@ -2067,9 +2068,10 @@ document.querySelectorAll('.tb-btn').forEach(btn => {
 function openViewPanel(id, title, content) {
   document.getElementById('modal-title').textContent = title;
   const body = document.getElementById('modal-body');
-  body.classList.remove('gen-modal-body', 'lis-modal-body', 'scripts-modal-body', 'file-reader-body');
+  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'scripts-modal-body', 'file-reader-body');
   const modal = document.querySelector('.modal');
   modal.classList.toggle('lis-modal', id === '_listeners');
+  modal.classList.toggle('web-modal', id === '_websites');
   modal.classList.toggle('scripts-modal', id === 'scripts');
   modal.classList.toggle('file-reader-modal', id === '_file_reader');
   body.innerHTML = content;
@@ -2987,6 +2989,10 @@ function openListenersPanel() {
   return window.ListenersUI.open();
 }
 
+function openWebsitesPanel() {
+  return window.WebsitesUI.open();
+}
+
 function openGeneratePanel(prefill) {
   return window.GenerateUI.open(prefill);
 }
@@ -3008,7 +3014,7 @@ function buildPalette(q) {
   q = q.toLowerCase();
   const panels = [
     { id:'sessions', label:'Sessions' }, { id:'beacons', label:'Beacons' },
-    { id:'listeners', label:'Listeners' }, { id:'generate', label:'Generate' },
+    { id:'listeners', label:'Listeners' }, { id:'websites', label:'Websites' }, { id:'generate', label:'Generate' },
     { id:'builds', label:'Builds' }, { id:'profiles', label:'Profiles' },
     { id:'events', label:'Event Log' }, { id:'loot', label:'Loot' },
     { id:'operators', label:'Operators' },
