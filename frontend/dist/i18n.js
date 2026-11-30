@@ -1204,7 +1204,6 @@ Pivot / 隧道（仅限会话）：
     'Content': '内容',
     'Create': '创建',
     'Select file to upload': '选择要上传的文件',
-    'Invalid file name. Enter a base name without path separators.': '文件名无效。请输入不含路径分隔符的基本名称。',
     'Back': '后退',
     'Forward': '前进',
     'Up one level': '上一级',

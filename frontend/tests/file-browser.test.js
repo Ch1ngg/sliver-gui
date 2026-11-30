@@ -275,6 +275,7 @@ function createBrowser(options = {}) {
     UploadFileFrom: async (sessionID, localPath, remotePath) => {
       calls.upload.push([sessionID, localPath, remotePath]);
       if (options.uploadImpl) return options.uploadImpl(sessionID, localPath, remotePath);
+      return {};
     },
     MakeDirectory: async (sessionID, remotePath) => {
       calls.mkdir.push([sessionID, remotePath]);
@@ -552,6 +553,41 @@ test('directory rows and blank list create/upload into the active directory and 
   assert.equal(browser.menu(), null, 'choosing an action closes its context menu');
 });
 
+test('structured upload errors close the blank menu without success toast or refresh', async () => {
+  const browser = createBrowser({
+    localPath: '/tmp/broken.txt',
+    uploadImpl: async () => ({ error: 'read local file: permission denied' }),
+    listings: { '/': { path: '/', files: [] } },
+  });
+  await browser.open();
+  await browser.list().fire('contextmenu');
+  await browser.menuButton('upload').click();
+  await flush();
+  assert.equal(browser.menu(), null);
+  assert.deepEqual(browser.calls.upload, [['target', '/tmp/broken.txt', '/broken.txt']]);
+  assert.equal(browser.calls.list.length, 1);
+  assert.deepEqual(browser.toasts, [{ type: 'error', message: 'Upload failed: read local file: permission denied' }]);
+});
+
+test('blank menu closes on picker and text-dialog cancellation', async () => {
+  const browser = createBrowser({
+    localPath: '', textDialogValue: null,
+    listings: { '/': { path: '/', files: [] } },
+  });
+  await browser.open();
+  await browser.list().fire('contextmenu');
+  await browser.menuButton('upload').click();
+  await flush();
+  assert.equal(browser.menu(), null);
+  await browser.list().fire('contextmenu');
+  await browser.menuButton('new-text').click();
+  await flush();
+  assert.equal(browser.menu(), null);
+  assert.equal(browser.calls.upload.length, 0);
+  assert.equal(browser.calls.writeText.length, 0);
+  assert.equal(browser.calls.list.length, 1);
+});
+
 test('new text dialog exposes filename and multiline content and writes exact empty or Unicode text', async () => {
   const created = [];
   const browser = createBrowser({
@@ -607,6 +643,7 @@ test('new folder and new text reject every invalid basename without RPC or refre
       await browser.list().fire('contextmenu');
       await browser.menuButton(action).click();
       await flush();
+      assert.equal(browser.menu(), null, `${action} closes the blank menu after invalid input`);
     }
   }
   assert.equal(browser.calls.mkdir.length, 0);
@@ -926,7 +963,7 @@ test('browser mock exposes aligned Size/Mode columns and responsive gap styles',
 
 test('Chinese file-browser copy is natural and obsolete console-only download text is gone', () => {
   const i18n = fs.readFileSync(path.join(__dirname, '../dist/i18n.js'), 'utf8');
-  for (const phrase of ['文件超过 2 MiB，无法在此预览。请下载后查看。', '路径已复制', '二进制文件无法在此预览，请下载后查看。', '确定删除', '上传到当前目录', '新建文件夹', '新建文本文件', '文件名无效。请输入不含路径分隔符的基本名称。']) {
+  for (const phrase of ['文件超过 2 MiB，无法在此预览。请下载后查看。', '路径已复制', '二进制文件无法在此预览，请下载后查看。', '确定删除', '上传到当前目录', '新建文件夹', '新建文本文件', '文件名无效。请输入不含路径分隔符的文件名。']) {
     assert.ok(i18n.includes(phrase), phrase);
   }
   assert.doesNotMatch(browserSource, /use 'download|session console/);

@@ -3556,10 +3556,15 @@ async function openFileBrowser(sessionID) {
     if (!localPath || !isCurrentInstance(container)) return;
     const name = String(localPath).split(/[/\\]/).pop();
     if (!validBaseName(name)) { invalidName(); return; }
+    let result;
     try {
-      await App().UploadFileFrom(sessionID, localPath, joinPath(directory, name));
+      result = await App().UploadFileFrom(sessionID, localPath, joinPath(directory, name));
     } catch (error) {
       if (isCurrentInstance(container)) toast('error', `Upload failed: ${String(error)}`);
+      return;
+    }
+    if (result?.error) {
+      if (isCurrentInstance(container)) toast('error', `Upload failed: ${result.error}`);
       return;
     }
     if (!isCurrentInstance(container)) return;
@@ -3682,7 +3687,10 @@ async function openFileBrowser(sessionID) {
     renderContextMenu(event, actions, action => performAction(action, file, fullPath));
   }
   function showCurrentDirectoryContextMenu(event) {
-    renderContextMenu(event, directoryActions(), performDirectoryAction);
+    renderContextMenu(event, directoryActions(), action => {
+      closeContextMenu();
+      return performDirectoryAction(action);
+    });
   }
 
   function initialize() {
