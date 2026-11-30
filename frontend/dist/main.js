@@ -3114,8 +3114,9 @@ async function openFileBrowser(sessionID) {
   const history = [];
   let histIdx = -1;
   let currentLocation = null;
-  let targetOS = '';
+  let targetOS = allSessions.find(session => session.id === sessionID)?.os || '';
   let roots = [];
+  let rootsLoaded = false;
   let navigationEpoch = 0;
   let previewEpoch = 0;
   let contextMenu = null;
@@ -3264,6 +3265,24 @@ async function openFileBrowser(sessionID) {
       histIdx = history.length - 1;
     }
     if (requested.type === 'roots') {
+      if (!rootsLoaded) {
+        let result;
+        try {
+          result = await App().FileBrowserRoots(sessionID);
+        } catch (error) {
+          result = { error: String(error) };
+        }
+        if (epoch !== navigationEpoch || !isCurrentInstance(container)) return;
+        if (result.error) {
+          container.innerHTML = `<div class="file-browser">${toolbarHTML()}<div class="fb-load-error" role="alert">Error: ${esc(result.error)}</div><button class="fb-preview-btn" id="fb-current-${dockId}">Open current directory</button></div>`;
+          wireToolbar();
+          container.querySelector(`#fb-current-${dockId}`)?.addEventListener('click', () => navigate({ type: 'dir', path: '.' }));
+          return;
+        }
+        targetOS = result.os || targetOS;
+        roots = result.roots || [];
+        rootsLoaded = true;
+      }
       renderRoots();
       return;
     }
@@ -3539,24 +3558,9 @@ async function openFileBrowser(sessionID) {
     menu.querySelector('button')?.focus();
   }
 
-  async function initialize() {
+  function initialize() {
     if (!isCurrentInstance(container)) return;
-    const epoch = ++navigationEpoch;
-    let result;
-    try {
-      result = await App().FileBrowserRoots(sessionID);
-    } catch (error) {
-      result = { error: String(error) };
-    }
-    if (epoch !== navigationEpoch || !isCurrentInstance(container)) return;
-    if (result.error) {
-      container.innerHTML = `<div class="fb-load-error" role="alert">Error: ${esc(result.error)}</div><button class="fb-preview-btn" id="fb-retry-${dockId}">Retry</button>`;
-      container.querySelector(`#fb-retry-${dockId}`)?.addEventListener('click', initialize);
-      return;
-    }
-    targetOS = result.os || '';
-    roots = result.roots || [];
-    navigate(isWindows() ? { type: 'roots' } : { type: 'dir', path: '/' });
+    navigate({ type: 'dir', path: isWindows() ? '.' : '/' });
   }
   initialize();
 }

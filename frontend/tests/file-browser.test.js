@@ -275,6 +275,7 @@ function createBrowser(options = {}) {
     document,
     navigator: { clipboard: { writeText: async value => { calls.clipboard.push(value); } } },
     openTabs,
+    allSessions: [{ id: 'target', os: options.os || 'linux' }],
     activateTab: () => {},
     flushShellDecoder: () => {},
     activeInteractId: null,
@@ -344,6 +345,7 @@ const dir = name => ({ name, isDir: true, size: 0, mode: 'drwxr-xr-x' });
 
 test('Windows drive view, drive-root Up, breadcrumbs and Back/Forward share one history', async () => {
   const listings = {
+    '.': { path: '.', files: [file('startup.txt')]},
     'C:\\': { path: 'C:\\', files: [dir('work'), file('root.txt')] },
     'C:\\work': { path: 'C:\\work', files: [file('note.txt')] },
   };
@@ -353,8 +355,12 @@ test('Windows drive view, drive-root Up, breadcrumbs and Back/Forward share one 
     listings,
   });
   await browser.open();
+  assert.deepEqual(browser.calls.roots, []);
+  assert.deepEqual(browser.calls.list, [['target', '.']]);
+  assert.equal(browser.rows().length, 1);
+  await browser.button('root').click();
+  await flush();
   assert.deepEqual(browser.calls.roots, [['target']]);
-  assert.deepEqual(browser.calls.list, []);
   assert.equal(browser.rows().length, 2);
   assert.equal(browser.row('C:\\ — System').querySelector('.fb-mode').textContent, 'NTFS');
 
@@ -372,7 +378,7 @@ test('Windows drive view, drive-root Up, breadcrumbs and Back/Forward share one 
   await browser.button('up').click();
   await flush();
   assert.equal(browser.rows().length, 2, 'drive-root Up returns to drives without an Ls RPC');
-  assert.equal(browser.calls.list.length, 3);
+  assert.equal(browser.calls.list.length, 4);
   await browser.button('back').click();
   await flush();
   assert.deepEqual(browser.calls.list.at(-1), ['target', 'C:\\']);
@@ -388,6 +394,24 @@ test('Windows drive view, drive-root Up, breadcrumbs and Back/Forward share one 
   await browser.button('root').click();
   await flush();
   assert.equal(browser.rows().length, 2);
+});
+
+test('Windows opens current directory without Mount and recovers when drive enumeration is unavailable', async () => {
+  const browser = createBrowser({
+    os: 'windows',
+    rootsImpl: async () => ({ os: 'windows', error: 'rpc error: code = FailedPrecondition desc = The device is not ready.' }),
+    listings: { '.': { path: '.', files: [file('startup.txt')] } },
+  });
+  await browser.open();
+  assert.deepEqual(browser.calls.roots, [], 'startup does not depend on Mount');
+  assert.equal(browser.row('startup.txt').querySelector('.fb-name').textContent, 'startup.txt');
+  await browser.button('root').click();
+  await flush();
+  assert.deepEqual(browser.calls.roots, [['target']]);
+  assert.match(browser.dock().textContent, /The device is not ready/);
+  await browser.button('current').click();
+  await flush();
+  assert.equal(browser.row('startup.txt').querySelector('.fb-name').textContent, 'startup.txt');
 });
 
 test('Unix opens /, disables Up at root and keeps absolute breadcrumb paths', async () => {
@@ -428,6 +452,8 @@ test('quoted, backslashed and Unicode paths reach every file and directory actio
     promptValue: '新 "名字".txt',
   });
   await browser.open();
+  await browser.button('root').click();
+  await flush();
   await browser.rows()[0].fire('dblclick');
   await flush();
 

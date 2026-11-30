@@ -1145,6 +1145,7 @@ Pivot / 隧道（仅限会话）：
     'File is larger than 2 MiB. Download it to view its contents.': '文件超过 2 MiB，无法在此预览。请下载后查看。',
     'Binary file. Download it to view its contents.': '二进制文件无法在此预览，请下载后查看。',
     'Download cancelled': '已取消下载',
+    'Open current directory': '打开当前目录',
     'Retry': '重试',
     'File Folder': '文件夹',
     'Application': '应用程序',
