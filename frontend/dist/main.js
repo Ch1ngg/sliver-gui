@@ -341,6 +341,7 @@ async function refreshAgents() {
   allBeacons = await App().ListBeacons().catch(() => []) || [];
   pivotTree = await App().GetPivotGraph().catch(() => []) || [];
   updateAgentCount();
+  document.getElementById('cleanup-dead-btn').disabled = ![...allSessions, ...allBeacons].some(agent => agent.isDead);
   renderTable();
   if (!document.getElementById('graph-view').classList.contains('hidden')) renderGraph();
 }
@@ -349,6 +350,40 @@ document.getElementById('view-all-agents-btn').addEventListener('click', () => {
   document.querySelectorAll('.tb-btn').forEach(b => b.classList.remove('active'));
   setAgentFilter('all');
 });
+
+let cleanupDeadRunning = false;
+async function cleanupDeadAgents() {
+  if (cleanupDeadRunning) return;
+  cleanupDeadRunning = true;
+  try {
+  const deadSessions = allSessions.filter(agent => agent.isDead);
+  const deadBeacons = allBeacons.filter(agent => agent.isDead);
+  const total = deadSessions.length + deadBeacons.length;
+  if (!total) { toast('info', 'No dead agents to clean up'); return; }
+  const ok = await uiConfirm(`Remove ${total} dead agent${total === 1 ? '' : 's'} from the server?`, {
+    title: 'Cleanup dead agents', okLabel: 'Cleanup', danger: true,
+  });
+  if (!ok) return;
+  const button = document.getElementById('cleanup-dead-btn');
+  button.disabled = true;
+  const operations = [
+    ...deadSessions.map(agent => ({ id: agent.id, run: () => App().KillSession(agent.id) })),
+    ...deadBeacons.map(agent => ({ id: agent.id, run: () => App().KillBeacon(agent.id) })),
+  ];
+  const results = await Promise.allSettled(operations.map(operation => operation.run()));
+  const failed = results.filter(result => result.status === 'rejected');
+  operations.forEach((operation, index) => {
+    if (results[index].status === 'fulfilled' && openTabs[operation.id]) closeTab(operation.id);
+  });
+  await refreshAgents();
+  if (failed.length) toast('error', `${total - failed.length} removed; ${failed.length} failed to remove`);
+  else toast('ok', `Removed ${total} dead agent${total === 1 ? '' : 's'}`);
+  } finally {
+    cleanupDeadRunning = false;
+    document.getElementById('cleanup-dead-btn').disabled = ![...allSessions, ...allBeacons].some(agent => agent.isDead);
+  }
+}
+document.getElementById('cleanup-dead-btn').addEventListener('click', cleanupDeadAgents);
 
 // ── Table view ─────────────────────────────────────────────────────────────
 // userCell renders the user column, highlighting privileged (SYSTEM/admin/★) agents.
@@ -1093,6 +1128,7 @@ function activateTab(id) {
   // (user · os/arch) so the name isn't repeated twice in the bar.
   const t = openTabs[id], label = document.getElementById('interact-label');
   activeInteractId = (t && t.obj) ? id : null;   // only real agents have notes
+  document.getElementById('notes-btn')?.classList.toggle('hidden', !activeInteractId);
   if (label) label.textContent = '';             // tab already shows the agent; no extra label
   document.getElementById(`cinp-${id}`)?.focus();
 }
@@ -1110,6 +1146,10 @@ function closeTab(id) {
   document.getElementById(`ip-${id}`)?.remove();
   const first = document.querySelector('.interact-tab');
   if (first) activateTab(first.dataset.tid);
+  else {
+    activeInteractId = null;
+    document.getElementById('notes-btn')?.classList.add('hidden');
+  }
 }
 
 // ── Command execution ──────────────────────────────────────────────────────

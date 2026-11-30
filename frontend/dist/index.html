@@ -75,6 +75,7 @@
         <button id="view-graph-btn" class="vb-btn">Graph</button>
         <span class="spacer"></span>
         <span id="agent-count" class="count-badge">0 sessions | 0 beacons</span>
+        <button id="cleanup-dead-btn" class="btn small danger" disabled>Cleanup dead</button>
         <button id="refresh-all-btn" class="btn small">Refresh</button>
       </div>
 
@@ -121,7 +122,7 @@
         <span class="interact-label" id="interact-label">No agent selected - double-click an agent above to interact</span>
         <div id="interact-tabs" class="interact-tabs"></div>
         <span class="spacer"></span>
-        <button id="notes-btn" class="btn small" title="Operator notes for this agent">📝 Notes</button>
+        <button id="notes-btn" class="btn small hidden" title="Operator notes for this agent">📝 Notes</button>
       </div>
       <div id="interact-panels" class="interact-panels">
         <div class="empty-interact" id="empty-interact">
