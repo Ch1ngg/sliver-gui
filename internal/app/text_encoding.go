@@ -86,6 +86,19 @@ func decodeWithEncoding(name string, data []byte) (string, bool) {
 	return decoded, true
 }
 
+// sessionTextEncoding selects a streaming shell decoder from target metadata.
+// Explicit codesets are authoritative. Bare IETF tags imply a legacy code page
+// only on Windows; Unix targets commonly report the same tags for UTF-8.
+func sessionTextEncoding(goos, locale string) string {
+	if name, ok := explicitLocaleEncoding(locale); ok {
+		return name
+	}
+	if strings.Contains(strings.ToLower(goos), "windows") {
+		return localeToEncoding(locale)
+	}
+	return "utf-8"
+}
+
 // localeToEncoding maps a target locale to a canonical WHATWG encoding name.
 // It deliberately knows nothing about the operator's UI language. Task 2 uses
 // the same names to construct streaming TextDecoder instances for shell output.

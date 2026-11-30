@@ -301,10 +301,14 @@ func (a *App) RunExtension(sessionID, command string, args []string) (string, er
 	if err != nil {
 		return "", err
 	}
-	goos, goarch, err := a.sessionPlatform(sessionID)
+	session, err := a.lookupSession(client, sessionID)
 	if err != nil {
 		return "", err
 	}
+	if session == nil {
+		return "", fmt.Errorf("session not found")
+	}
+	goos, goarch := session.GetOS(), session.GetArch()
 
 	relFile := c.fileFor(goos, goarch)
 	if relFile == "" {
@@ -371,7 +375,7 @@ func (a *App) RunExtension(sessionID, command string, args []string) (string, er
 	if resp.Response != nil && resp.Response.Err != "" {
 		return "", fmt.Errorf("%s", resp.Response.Err)
 	}
-	return decodeText(resp.Output), nil
+	return decodeText(resp.Output, session.GetLocale()), nil
 }
 
 // registerDependency registers a dependency extension (e.g. coff-loader) and
@@ -396,22 +400,4 @@ func (a *App) registerDependency(sessionID, depName, goos, goarch string) (strin
 		return "", "", err
 	}
 	return name, c.Entrypoint, nil
-}
-
-// sessionPlatform returns a session's GOOS/GOARCH.
-func (a *App) sessionPlatform(sessionID string) (string, string, error) {
-	client, err := a.requireClient()
-	if err != nil {
-		return "", "", err
-	}
-	sessions, err := client.ListSessions(a.ctx)
-	if err != nil {
-		return "", "", err
-	}
-	for _, s := range sessions {
-		if s.ID == sessionID {
-			return s.OS, s.Arch, nil
-		}
-	}
-	return "", "", fmt.Errorf("session not found")
 }

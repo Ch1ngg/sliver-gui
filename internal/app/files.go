@@ -125,6 +125,7 @@ func (a *App) ReadRemoteFile(sessionID, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	session, _ := a.lookupSession(client, sessionID)
 	resp, err := client.RPC.Download(a.ctx, &sliverpb.DownloadReq{
 		Path:             path,
 		RestrictedToFile: true,
@@ -140,7 +141,7 @@ func (a *App) ReadRemoteFile(sessionID, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return decodeText(data), nil
+	return decodeText(data, session.GetLocale()), nil
 }
 
 func (a *App) RemoveFile(sessionID, path string) error {

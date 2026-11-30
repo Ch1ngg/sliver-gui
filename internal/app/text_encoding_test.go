@@ -1,8 +1,12 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"unicode/utf8"
+
+	"sliver-gui/internal/sliverclient"
 
 	"github.com/bishopfox/sliver/protobuf/clientpb"
 	"github.com/bishopfox/sliver/protobuf/sliverpb"
@@ -124,6 +128,111 @@ func TestDecodeTextLocalePrecedesDetection(t *testing.T) {
 			}
 		})
 	}
+}
+
+func newSessionLocaleTestApp(rpc shellSessionRPC) *App {
+	rpc.sessions = []*clientpb.Session{{ID: "target", OS: "windows", Arch: "amd64", Locale: "zh-CN"}}
+	return &App{client: &sliverclient.Client{RPC: rpc}}
+}
+
+func TestRunExecuteUsesSessionLocale(t *testing.T) {
+	a := newSessionLocaleTestApp(shellSessionRPC{
+		executeResponse: &sliverpb.Execute{
+			Stdout: encodeTextFixture(t, "gbk", "中文"),
+			Stderr: encodeTextFixture(t, "gbk", "错误"),
+		},
+	})
+	result := a.RunExecute("target", "cmd.exe", nil)
+	if result.Error != "" {
+		t.Fatalf("RunExecute returned error %q", result.Error)
+	}
+	if result.Stdout != "中文" || result.Stderr != "错误" {
+		t.Fatalf("RunExecute output = (%q, %q), want (中文, 错误)", result.Stdout, result.Stderr)
+	}
+}
+
+func TestSessionOutputConsumersUseLocale(t *testing.T) {
+	shortText := func() []byte { return encodeTextFixture(t, "gbk", "中文") }
+
+	t.Run("Windows advanced execute", func(t *testing.T) {
+		a := newSessionLocaleTestApp(shellSessionRPC{executeResponse: &sliverpb.Execute{
+			Stdout: shortText(), Stderr: encodeTextFixture(t, "gbk", "错误"),
+		}})
+		result := a.ExecuteWindowsAdvanced("target", "cmd.exe", nil, false, false, 0)
+		if result.Stdout != "中文" || result.Stderr != "错误" {
+			t.Fatalf("ExecuteWindowsAdvanced output = (%q, %q)", result.Stdout, result.Stderr)
+		}
+	})
+
+	t.Run("WASM extension", func(t *testing.T) {
+		a := newSessionLocaleTestApp(shellSessionRPC{wasmResponse: &sliverpb.ExecWasmExtension{
+			Stdout: shortText(), Stderr: encodeTextFixture(t, "gbk", "错误"),
+		}})
+		result := a.ExecWasmExtension("target", "demo", nil)
+		if result.Stdout != "中文" || result.Stderr != "错误" {
+			t.Fatalf("ExecWasmExtension output = (%q, %q)", result.Stdout, result.Stderr)
+		}
+	})
+
+	t.Run("assembly", func(t *testing.T) {
+		a := newSessionLocaleTestApp(shellSessionRPC{assemblyResponse: &sliverpb.ExecuteAssembly{Output: shortText()}})
+		localPath := filepath.Join(t.TempDir(), "assembly.exe")
+		if err := os.WriteFile(localPath, []byte("assembly"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result := a.ExecuteAssembly("target", localPath, "")
+		if result.Output != "中文" {
+			t.Fatalf("ExecuteAssembly output = %q, want 中文", result.Output)
+		}
+	})
+
+	t.Run("registry", func(t *testing.T) {
+		a := newSessionLocaleTestApp(shellSessionRPC{executeResponse: &sliverpb.Execute{
+			Stdout: encodeTextFixture(t, "gbk", "    中文    REG_SZ    错误\r\n"),
+		}})
+		values, err := a.RegistryListValues("target", "HKLM", "Software")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(values) != 1 || values[0].Name != "中文" || values[0].Value != "错误" {
+			t.Fatalf("RegistryListValues = %#v", values)
+		}
+	})
+
+	t.Run("remote text cat", func(t *testing.T) {
+		a := newSessionLocaleTestApp(shellSessionRPC{downloadResponse: &sliverpb.Download{Data: shortText()}})
+		output, err := a.ReadRemoteFile("target", `C:\text.txt`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if output != "中文" {
+			t.Fatalf("ReadRemoteFile output = %q, want 中文", output)
+		}
+	})
+
+	t.Run("extension", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		root := filepath.Join(home, ".sliver-client", "extensions", "demo")
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		manifest := `{"name":"demo","command_name":"demo","entrypoint":"run","files":[{"os":"windows","arch":"amd64","path":"demo.dll"}]}`
+		if err := os.WriteFile(filepath.Join(root, "extension.json"), []byte(manifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "demo.dll"), []byte("dll"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		a := newSessionLocaleTestApp(shellSessionRPC{extensionResponse: &sliverpb.CallExtension{Output: shortText()}})
+		output, err := a.RunExtension("target", "demo", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if output != "中文" {
+			t.Fatalf("RunExtension output = %q, want 中文", output)
+		}
+	})
 }
 
 func TestDecodeTextUTF8AndUTF16(t *testing.T) {

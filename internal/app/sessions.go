@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"sliver-gui/internal/sliverclient"
+
 	"github.com/bishopfox/sliver/protobuf/clientpb"
 	"github.com/bishopfox/sliver/protobuf/commonpb"
 	"github.com/bishopfox/sliver/protobuf/sliverpb"
@@ -65,6 +67,21 @@ func sessionToView(s *clientpb.Session) SessionView {
 	}
 }
 
+// lookupSession resolves target metadata once for callers that need both
+// platform information and the locale used to decode command output.
+func (a *App) lookupSession(client *sliverclient.Client, sessionID string) (*clientpb.Session, error) {
+	sessions, err := client.ListSessions(a.ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, session := range sessions {
+		if session.GetID() == sessionID {
+			return session, nil
+		}
+	}
+	return nil, nil
+}
+
 func (a *App) RenameSession(sessionID, newName string) error {
 	client, err := a.requireClient()
 	if err != nil {
@@ -100,15 +117,9 @@ func (a *App) ExecuteCommand(sessionID, command string) ExecResult {
 		return ExecResult{Error: err.Error()}
 	}
 	a.audit.log("command", sessionID, command)
-	sessions, _ := client.ListSessions(a.ctx)
-	var sessionOS, sessionLocale string
-	for _, s := range sessions {
-		if s.ID == sessionID {
-			sessionOS = strings.ToLower(s.OS)
-			sessionLocale = s.Locale
-			break
-		}
-	}
+	session, _ := a.lookupSession(client, sessionID)
+	sessionOS := strings.ToLower(session.GetOS())
+	sessionLocale := session.GetLocale()
 	var exePath string
 	var args []string
 	if strings.Contains(sessionOS, "windows") {
@@ -141,6 +152,7 @@ func (a *App) RunExecute(sessionID, path string, args []string) ExecResult {
 	if err != nil {
 		return ExecResult{Error: err.Error()}
 	}
+	session, _ := a.lookupSession(client, sessionID)
 	resp, err := client.RPC.Execute(a.ctx, &sliverpb.ExecuteReq{
 		Path:    path,
 		Args:    args,
@@ -150,7 +162,7 @@ func (a *App) RunExecute(sessionID, path string, args []string) ExecResult {
 	if err != nil {
 		return ExecResult{Error: err.Error()}
 	}
-	return ExecResult{Stdout: decodeText(resp.Stdout), Stderr: decodeText(resp.Stderr), Status: resp.Status}
+	return ExecResult{Stdout: decodeText(resp.Stdout, session.GetLocale()), Stderr: decodeText(resp.Stderr, session.GetLocale()), Status: resp.Status}
 }
 
 // ─── Screenshot ──────────────────────────────────────────────────────────────
@@ -705,6 +717,7 @@ func (a *App) ExecuteAssembly(sessionID, localPath, args string) AssemblyResult 
 	if err != nil {
 		return AssemblyResult{Error: err.Error()}
 	}
+	session, _ := a.lookupSession(client, sessionID)
 	resp, err := client.RPC.ExecuteAssembly(a.ctx, &sliverpb.ExecuteAssemblyReq{
 		Assembly:  data,
 		Arguments: strings.Fields(args),
@@ -714,7 +727,7 @@ func (a *App) ExecuteAssembly(sessionID, localPath, args string) AssemblyResult 
 	if err != nil {
 		return AssemblyResult{Error: err.Error()}
 	}
-	return AssemblyResult{Output: decodeText(resp.Output)}
+	return AssemblyResult{Output: decodeText(resp.Output, session.GetLocale())}
 }
 
 // Sideload loads and runs a shared library / DLL in a sacrificial process.
@@ -1016,6 +1029,7 @@ func (a *App) ExecuteWindowsAdvanced(sessionID, path string, args []string, useT
 		return ExecResult{Error: err.Error()}
 	}
 	a.audit.log("execute-windows", sessionID, path+" "+strings.Join(args, " "))
+	session, _ := a.lookupSession(client, sessionID)
 	resp, err := client.RPC.ExecuteWindows(a.ctx, &sliverpb.ExecuteWindowsReq{
 		Path:       path,
 		Args:       args,
@@ -1028,7 +1042,7 @@ func (a *App) ExecuteWindowsAdvanced(sessionID, path string, args []string, useT
 	if err != nil {
 		return ExecResult{Error: err.Error()}
 	}
-	return ExecResult{Stdout: decodeText(resp.Stdout), Stderr: decodeText(resp.Stderr), Status: resp.Status}
+	return ExecResult{Stdout: decodeText(resp.Stdout, session.GetLocale()), Stderr: decodeText(resp.Stderr, session.GetLocale()), Status: resp.Status}
 }
 
 // RegisterWasmExtension uploads and registers a local .wasm module on a session.
@@ -1066,6 +1080,7 @@ func (a *App) ExecWasmExtension(sessionID, name string, args []string) ExecResul
 		return ExecResult{Error: err.Error()}
 	}
 	a.audit.log("wasm-exec", sessionID, name+" "+strings.Join(args, " "))
+	session, _ := a.lookupSession(client, sessionID)
 	resp, err := client.RPC.ExecWasmExtension(a.ctx, &sliverpb.ExecWasmExtensionReq{
 		Name:    name,
 		Args:    args,
@@ -1074,5 +1089,5 @@ func (a *App) ExecWasmExtension(sessionID, name string, args []string) ExecResul
 	if err != nil {
 		return ExecResult{Error: err.Error()}
 	}
-	return ExecResult{Stdout: decodeText(resp.Stdout), Stderr: decodeText(resp.Stderr), Status: resp.ExitCode}
+	return ExecResult{Stdout: decodeText(resp.Stdout, session.GetLocale()), Stderr: decodeText(resp.Stderr, session.GetLocale()), Status: resp.ExitCode}
 }

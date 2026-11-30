@@ -64,6 +64,7 @@ func (a *App) RegistryListValues(sessionID, hive, path string) ([]RegistryValue,
 	if path != "" {
 		keyPath = fullHive + "\\" + strings.Trim(path, "\\")
 	}
+	session, _ := a.lookupSession(client, sessionID)
 	resp, err := client.RPC.Execute(a.ctx, &sliverpb.ExecuteReq{
 		Path:    "reg.exe",
 		Args:    []string{"query", keyPath},
@@ -74,7 +75,7 @@ func (a *App) RegistryListValues(sessionID, hive, path string) ([]RegistryValue,
 		return nil, err
 	}
 	out := []RegistryValue{}
-	lines := strings.Split(strings.ReplaceAll(decodeText(resp.Stdout), "\r\n", "\n"), "\n")
+	lines := strings.Split(strings.ReplaceAll(decodeText(resp.Stdout, session.GetLocale()), "\r\n", "\n"), "\n")
 	for _, line := range lines {
 		// Value rows are indented; reg.exe separates columns with 4 spaces.
 		if !strings.HasPrefix(line, "    ") {

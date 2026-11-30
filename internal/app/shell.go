@@ -54,16 +54,11 @@ func (a *App) GetSessionTextEncoding(sessionID string) string {
 	if err != nil {
 		return "utf-8"
 	}
-	sessions, err := client.ListSessions(a.ctx)
-	if err != nil {
+	session, err := a.lookupSession(client, sessionID)
+	if err != nil || session == nil {
 		return "utf-8"
 	}
-	for _, session := range sessions {
-		if session.GetID() == sessionID {
-			return localeToEncoding(session.GetLocale())
-		}
-	}
-	return "utf-8"
+	return sessionTextEncoding(session.GetOS(), session.GetLocale())
 }
 
 // StartInteractiveShell opens a PTY shell on the session and streams its output

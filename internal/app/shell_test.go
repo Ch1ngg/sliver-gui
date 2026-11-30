@@ -9,21 +9,56 @@ import (
 	"github.com/bishopfox/sliver/protobuf/clientpb"
 	"github.com/bishopfox/sliver/protobuf/commonpb"
 	"github.com/bishopfox/sliver/protobuf/rpcpb"
+	"github.com/bishopfox/sliver/protobuf/sliverpb"
 	"google.golang.org/grpc"
 )
 
 type shellSessionRPC struct {
 	rpcpb.SliverRPCClient
-	sessions []*clientpb.Session
+	sessions          []*clientpb.Session
+	executeResponse   *sliverpb.Execute
+	assemblyResponse  *sliverpb.ExecuteAssembly
+	wasmResponse      *sliverpb.ExecWasmExtension
+	extensionResponse *sliverpb.CallExtension
+	downloadResponse  *sliverpb.Download
 }
 
 func (r shellSessionRPC) GetSessions(context.Context, *commonpb.Empty, ...grpc.CallOption) (*clientpb.Sessions, error) {
 	return &clientpb.Sessions{Sessions: r.sessions}, nil
 }
 
+func (r shellSessionRPC) Execute(context.Context, *sliverpb.ExecuteReq, ...grpc.CallOption) (*sliverpb.Execute, error) {
+	return r.executeResponse, nil
+}
+
+func (r shellSessionRPC) ExecuteWindows(context.Context, *sliverpb.ExecuteWindowsReq, ...grpc.CallOption) (*sliverpb.Execute, error) {
+	return r.executeResponse, nil
+}
+
+func (r shellSessionRPC) ExecuteAssembly(context.Context, *sliverpb.ExecuteAssemblyReq, ...grpc.CallOption) (*sliverpb.ExecuteAssembly, error) {
+	return r.assemblyResponse, nil
+}
+
+func (r shellSessionRPC) ExecWasmExtension(context.Context, *sliverpb.ExecWasmExtensionReq, ...grpc.CallOption) (*sliverpb.ExecWasmExtension, error) {
+	return r.wasmResponse, nil
+}
+
+func (r shellSessionRPC) RegisterExtension(context.Context, *sliverpb.RegisterExtensionReq, ...grpc.CallOption) (*sliverpb.RegisterExtension, error) {
+	return &sliverpb.RegisterExtension{}, nil
+}
+
+func (r shellSessionRPC) CallExtension(context.Context, *sliverpb.CallExtensionReq, ...grpc.CallOption) (*sliverpb.CallExtension, error) {
+	return r.extensionResponse, nil
+}
+
+func (r shellSessionRPC) Download(context.Context, *sliverpb.DownloadReq, ...grpc.CallOption) (*sliverpb.Download, error) {
+	return r.downloadResponse, nil
+}
+
 func TestGetSessionTextEncoding(t *testing.T) {
 	tests := []struct {
 		name   string
+		goos   string
 		locale string
 		want   string
 	}{
@@ -44,13 +79,23 @@ func TestGetSessionTextEncoding(t *testing.T) {
 		{name: "Arabic", locale: "ar-EG", want: "windows-1256"},
 		{name: "Thai", locale: "th-TH", want: "windows-874"},
 		{name: "Vietnamese", locale: "vi-VN", want: "windows-1258"},
+		{name: "Unix English IETF remains UTF-8", goos: "linux", locale: "en-US", want: "utf-8"},
+		{name: "Unix Japanese IETF remains UTF-8", goos: "linux", locale: "ja-JP", want: "utf-8"},
+		{name: "Unix Chinese IETF remains UTF-8", goos: "linux", locale: "zh-CN", want: "utf-8"},
+		{name: "macOS Japanese IETF remains UTF-8", goos: "darwin", locale: "ja-JP", want: "utf-8"},
+		{name: "Unix explicit legacy codeset", goos: "linux", locale: "ja_JP.EUC-JP", want: "euc-jp"},
+		{name: "Windows explicit GBK codeset", goos: "windows", locale: "zh_CN.GBK", want: "gbk"},
 		{name: "unknown locale defaults to UTF-8", locale: "und", want: "utf-8"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			goos := tc.goos
+			if goos == "" {
+				goos = "windows"
+			}
 			a := &App{client: &sliverclient.Client{RPC: shellSessionRPC{sessions: []*clientpb.Session{
-				{ID: "target", Locale: tc.locale},
+				{ID: "target", OS: goos, Locale: tc.locale},
 			}}}}
 			if got := a.GetSessionTextEncoding("target"); got != tc.want {
 				t.Fatalf("GetSessionTextEncoding(target) = %q, want %q for locale %q", got, tc.want, tc.locale)
