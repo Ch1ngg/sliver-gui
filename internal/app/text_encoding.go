@@ -15,8 +15,8 @@ var (
 )
 
 // decodeText converts one-shot command output to Unicode. Valid UTF-8 is kept
-// byte-for-byte; legacy encodings are detected only after UTF-8 and BOM checks.
-// A target locale supplies a fallback when detection cannot decode the input.
+// byte-for-byte; legacy encodings are detected only after UTF-8, BOM, and
+// explicit target locale codeset checks. Locale defaults remain a fallback.
 func decodeText(data []byte, localeHint ...string) string {
 	if len(data) == 0 {
 		return ""
@@ -34,6 +34,18 @@ func decodeText(data []byte, localeHint ...string) string {
 		if decoded, ok := decodeWithEncoding("utf-16be", data[len(utf16BEBOM):]); ok {
 			return decoded
 		}
+	}
+
+	for _, hint := range localeHint {
+		if strings.TrimSpace(hint) == "" {
+			continue
+		}
+		if name, ok := explicitLocaleEncoding(hint); ok {
+			if decoded, decodedOK := decodeWithEncoding(name, data); decodedOK {
+				return decoded
+			}
+		}
+		break
 	}
 
 	if result, err := chardet.NewTextDetector().DetectBest(data); err == nil && result != nil {
@@ -84,14 +96,8 @@ func localeToEncoding(locale string) string {
 
 	// An explicit codeset is more precise than a language default, for example
 	// ja_JP.EUC-JP or ru_RU.CP1251.
-	if dot := strings.IndexByte(locale, '.'); dot >= 0 {
-		codeset := locale[dot+1:]
-		if at := strings.IndexByte(codeset, '@'); at >= 0 {
-			codeset = codeset[:at]
-		}
-		if name, ok := canonicalEncodingName(codeset); ok {
-			return name
-		}
+	if name, ok := explicitLocaleEncoding(locale); ok {
+		return name
 	}
 
 	normalized := strings.ToLower(strings.ReplaceAll(locale, "_", "-"))
@@ -143,6 +149,18 @@ func localeToEncoding(locale string) string {
 	default:
 		return "utf-8"
 	}
+}
+
+func explicitLocaleEncoding(locale string) (string, bool) {
+	dot := strings.IndexByte(locale, '.')
+	if dot < 0 {
+		return "", false
+	}
+	codeset := locale[dot+1:]
+	if at := strings.IndexByte(codeset, '@'); at >= 0 {
+		codeset = codeset[:at]
+	}
+	return canonicalEncodingName(codeset)
 }
 
 func canonicalEncodingName(name string) (string, bool) {

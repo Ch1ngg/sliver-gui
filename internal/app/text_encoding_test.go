@@ -100,6 +100,15 @@ func TestDecodeTextInternational(t *testing.T) {
 	}
 }
 
+func TestDecodeTextExplicitLocalePrecedesDetection(t *testing.T) {
+	encoded := encodeTextFixture(t, "gbk", "中文")
+	for range 32 {
+		if got := decodeText(encoded, "zh_CN.GBK"); got != "中文" {
+			t.Fatalf("decodeText(GBK 中文, zh_CN.GBK) = %q, want 中文", got)
+		}
+	}
+}
+
 func TestDecodeTextUTF8AndUTF16(t *testing.T) {
 	utf8Text := "目录 Documents ドキュメント 문서 Документы 🌍✨\x00\n"
 	if got := decodeText([]byte(utf8Text)); got != utf8Text {
@@ -183,7 +192,7 @@ func TestParseExecuteResponseDecodesInternationalText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stdout, stderr := parseExecuteResponse(data, "zh_CN.GBK")
+	stdout, stderr := parseExecuteResponse(data)
 	if stdout != stdoutText || stderr != stderrText {
 		t.Fatalf("parseExecuteResponse = (%q, %q), want (%q, %q)", stdout, stderr, stdoutText, stderrText)
 	}

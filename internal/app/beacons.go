@@ -7,6 +7,7 @@ import (
 
 	"github.com/bishopfox/sliver/protobuf/clientpb"
 	"github.com/bishopfox/sliver/protobuf/commonpb"
+	"github.com/bishopfox/sliver/protobuf/rpcpb"
 	"github.com/bishopfox/sliver/protobuf/sliverpb"
 	"google.golang.org/protobuf/proto"
 )
@@ -304,6 +305,24 @@ type BeaconTaskView struct {
 	Response    string `json:"response"`
 }
 
+// targetBeaconLocale returns optional target metadata for output decoding.
+// Failure to retrieve it leaves encoding detection and the safe fallback intact.
+func (a *App) targetBeaconLocale(rpc rpcpb.SliverRPCClient, beaconID string) string {
+	if beaconID == "" {
+		return ""
+	}
+	beacons, err := rpc.GetBeacons(a.ctx, &commonpb.Empty{})
+	if err != nil || beacons == nil {
+		return ""
+	}
+	for _, beacon := range beacons.Beacons {
+		if beacon.ID == beaconID {
+			return beacon.Locale
+		}
+	}
+	return ""
+}
+
 func (a *App) GetBeaconTasks(beaconID string) ([]BeaconTaskView, error) {
 	client, err := a.requireClient()
 	if err != nil {
@@ -313,6 +332,7 @@ func (a *App) GetBeaconTasks(beaconID string) ([]BeaconTaskView, error) {
 	if err != nil {
 		return nil, err
 	}
+	locale := a.targetBeaconLocale(client.RPC, beaconID)
 	out := make([]BeaconTaskView, 0, len(resp.Tasks))
 	for _, t := range resp.Tasks {
 		created := ""
@@ -326,13 +346,13 @@ func (a *App) GetBeaconTasks(beaconID string) ([]BeaconTaskView, error) {
 		// Parse the response bytes into readable text
 		response := ""
 		if len(t.Response) > 0 && t.State == "completed" {
-			stdout, stderr := parseExecuteResponse(t.Response)
+			stdout, stderr := parseExecuteResponse(t.Response, locale)
 			response = stdout
 			if stderr != "" {
 				response += "\n[stderr] " + stderr
 			}
 		} else if len(t.Response) > 0 {
-			response = decodeText(t.Response)
+			response = decodeText(t.Response, locale)
 		}
 		out = append(out, BeaconTaskView{
 			ID:          t.ID,
@@ -358,6 +378,7 @@ func (a *App) GetBeaconTaskResult(taskID string) (BeaconTaskView, error) {
 	if err != nil {
 		return BeaconTaskView{}, err
 	}
+	locale := a.targetBeaconLocale(client.RPC, t.BeaconID)
 	v := BeaconTaskView{ID: t.ID, State: t.State, Description: t.Description}
 	if t.CreatedAt > 0 {
 		v.CreatedAt = time.Unix(t.CreatedAt, 0).Format("15:04:05")
@@ -366,7 +387,7 @@ func (a *App) GetBeaconTaskResult(taskID string) (BeaconTaskView, error) {
 		v.CompletedAt = time.Unix(t.CompletedAt, 0).Format("15:04:05")
 	}
 	if len(t.Response) > 0 {
-		stdout, stderr := parseExecuteResponse(t.Response)
+		stdout, stderr := parseExecuteResponse(t.Response, locale)
 		v.Response = stdout
 		if stderr != "" {
 			v.Response += "\n[stderr] " + stderr
