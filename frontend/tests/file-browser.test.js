@@ -10,6 +10,9 @@ const mainSource = fs.readFileSync(path.join(__dirname, '../dist/main.js'), 'utf
 const browserStart = mainSource.indexOf('async function openFileBrowser(sessionID)');
 const browserEnd = mainSource.indexOf('// ── Process Browser Panel', browserStart);
 const browserSource = mainSource.slice(browserStart, browserEnd);
+const closeTabStart = mainSource.indexOf('function closeTab(id)');
+const closeTabEnd = mainSource.indexOf('// ── Command execution', closeTabStart);
+const closeTabSource = mainSource.slice(closeTabStart, closeTabEnd);
 
 function decodeEntities(value) {
   return String(value).replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);/gi, entity => {
@@ -73,8 +76,15 @@ class MockElement {
       this.dataset[key] = text;
     }
   }
-  getAttribute(name) { return this.attributes.has(name) ? this.attributes.get(name) : null; }
-  hasAttribute(name) { return this.attributes.has(name); }
+  getAttribute(name) {
+    if (this.attributes.has(name)) return this.attributes.get(name);
+    if (name.startsWith('data-')) {
+      const key = name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+      return Object.prototype.hasOwnProperty.call(this.dataset, key) ? String(this.dataset[key]) : null;
+    }
+    return null;
+  }
+  hasAttribute(name) { return this.getAttribute(name) !== null; }
   addEventListener(type, listener) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(listener);
@@ -176,6 +186,7 @@ class MockElement {
     const pending = (this.listeners.get(type) || []).map(listener => listener(event));
     await Promise.all(pending);
     this.ownerDocument.bubble(type, event);
+    return event;
   }
   click() { return this.fire('click'); }
 }
@@ -195,10 +206,17 @@ class MockDocument {
   getElementById(id) { return this.elements.get(id) || null; }
   createElement(tagName) { return new MockElement(this, tagName); }
   createTextNode(value) { return new MockText(this, value); }
+  querySelectorAll(selector) { return this.body.querySelectorAll(selector); }
+  querySelector(selector) { return this.body.querySelector(selector); }
   addEventListener(type, listener) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(listener);
   }
+  removeEventListener(type, listener) {
+    const listeners = this.listeners.get(type) || [];
+    this.listeners.set(type, listeners.filter(item => item !== listener));
+  }
+  listenerCount(type) { return (this.listeners.get(type) || []).length; }
   bubble(type, event) {
     for (const listener of this.listeners.get(type) || []) listener(event);
   }
@@ -223,9 +241,11 @@ function createBrowser(options = {}) {
   }
   const calls = { roots: [], list: [], read: [], download: [], move: [], delete: [], clipboard: [], prompts: [], confirms: [] };
   const toasts = [];
+  const openTabs = {};
   const app = {
     FileBrowserRoots: async sessionID => {
       calls.roots.push([sessionID]);
+      if (options.rootsImpl) return options.rootsImpl(sessionID);
       return { os: options.os || 'linux', roots: options.roots || [{ name: '/', path: '/' }] };
     },
     FileBrowserList: async (sessionID, remotePath) => {
@@ -249,14 +269,16 @@ function createBrowser(options = {}) {
     App: () => app,
     document,
     navigator: { clipboard: { writeText: async value => { calls.clipboard.push(value); } } },
-    openTabs: {},
+    openTabs,
     activateTab: () => {},
-    closeTab: () => {},
+    flushShellDecoder: () => {},
+    activeInteractId: null,
     esc: value => value == null ? '' : String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
     fmtSize: value => `${value} B`,
     toast: (type, message) => { toasts.push({ type, message }); },
     uiPrompt: async (message, defaultValue, promptOptions) => {
       calls.prompts.push({ message, defaultValue, options: promptOptions });
+      if (Array.isArray(options.promptValues)) return options.promptValues.shift();
       return options.promptValue === undefined ? 'renamed.txt' : options.promptValue;
     },
     uiConfirm: async (message, confirmOptions) => {
@@ -268,14 +290,21 @@ function createBrowser(options = {}) {
     clearTimeout,
   });
   vm.runInContext(browserSource, context, { filename: 'frontend/dist/main.js#openFileBrowser' });
+  vm.runInContext(closeTabSource, context, { filename: 'frontend/dist/main.js#closeTab' });
   return {
     calls,
     toasts,
     document,
+    openTabs,
     async open() {
       await vm.runInContext('openFileBrowser("target")', context);
       await flush();
     },
+    async close() {
+      await vm.runInContext('closeTab("files-target")', context);
+      await flush();
+    },
+    listenerCount: type => document.listenerCount(type),
     dock: () => document.getElementById('fb-dock-files-target'),
     preview: () => document.getElementById('fb-preview-files-target'),
     readArea: () => document.getElementById('fb-read-files-target'),
@@ -469,6 +498,117 @@ test('stale directory responses cannot overwrite a later Root navigation', async
   assert.doesNotMatch(browser.dock().textContent, /must-not-appear/);
 });
 
+test('deferred list from a closed instance cannot overwrite a reopened tab with the same ID', async () => {
+  const slow = deferred();
+  const browser = createBrowser({
+    listImpl: (_session, remotePath) => {
+      if (remotePath === '/slow') return slow.promise;
+      return { path: '/', files: [dir('slow'), file('current.txt')] };
+    },
+  });
+  await browser.open();
+  const firstToken = browser.openTabs['files-target'].instanceToken;
+  await browser.row('slow').fire('dblclick');
+  await browser.close();
+  await browser.open();
+  assert.notEqual(browser.openTabs['files-target'].instanceToken, firstToken);
+  assert.ok(browser.row('current.txt'));
+  slow.resolve({ path: '/slow', files: [file('stale-list.txt')] });
+  await flush();
+  assert.equal(browser.dock().querySelector('#fb-address-files-target').textContent, '/');
+  assert.ok(browser.row('current.txt'));
+  assert.doesNotMatch(browser.dock().textContent, /stale-list/);
+});
+
+test('deferred roots initialization from a closed instance cannot replace the new instance', async () => {
+  const slowRoots = deferred();
+  let rootCalls = 0;
+  const browser = createBrowser({
+    rootsImpl: () => ++rootCalls === 1 ? slowRoots.promise : { os: 'linux', roots: [{ name: '/', path: '/' }] },
+    listings: { '/': { path: '/', files: [file('new-root.txt')] } },
+  });
+  await browser.open();
+  await browser.close();
+  await browser.open();
+  assert.ok(browser.row('new-root.txt'));
+  slowRoots.resolve({ os: 'windows', roots: [{ name: 'C:', path: 'C:\\' }] });
+  await flush();
+  assert.ok(browser.row('new-root.txt'));
+  assert.equal(browser.dock().querySelector('#fb-address-files-target').textContent, '/');
+});
+
+test('deferred read from a closed instance cannot write into a reopened preview', async () => {
+  const slowRead = deferred();
+  let rootLoads = 0;
+  const browser = createBrowser({
+    listImpl: () => ({ path: '/', files: [file(++rootLoads === 1 ? 'old.txt' : 'new.txt')] }),
+    readImpl: () => slowRead.promise,
+  });
+  await browser.open();
+  await browser.row('old.txt').fire('dblclick');
+  await browser.close();
+  await browser.open();
+  await browser.row('new.txt').click();
+  slowRead.resolve('stale-read-from-old-instance');
+  await flush();
+  assert.doesNotMatch(browser.preview().textContent, /stale-read-from-old-instance/);
+  assert.equal(browser.readArea().textContent, '');
+});
+
+test('closing a file tab removes its menu and document listeners without accumulation', async () => {
+  const browser = createBrowser({ listings: { '/': { path: '/', files: [file('menu.txt')] } } });
+  await browser.open();
+  assert.equal(browser.listenerCount('click'), 1);
+  assert.equal(browser.listenerCount('keydown'), 1);
+  await browser.row('menu.txt').fire('contextmenu');
+  assert.ok(browser.menu());
+  await browser.close();
+  assert.equal(browser.menu(), null);
+  assert.equal(browser.listenerCount('click'), 0);
+  assert.equal(browser.listenerCount('keydown'), 0);
+  assert.equal(browser.dock(), null);
+  await browser.open();
+  assert.equal(browser.listenerCount('click'), 1);
+  assert.equal(browser.listenerCount('keydown'), 1);
+  await browser.close();
+  assert.equal(browser.listenerCount('click'), 0);
+  assert.equal(browser.listenerCount('keydown'), 0);
+});
+
+test('Rename rejects path traversal, separators, absolute/drive paths and special basenames', async () => {
+  const promptValues = ['../outside.txt', '..\\outside.txt', 'nested/name.txt', 'nested\\name.txt', '.', '..', '', '/absolute.txt', 'C:', 'C:outside.txt', ' 新 名字 .txt '];
+  const browser = createBrowser({
+    listings: { '/': { path: '/', files: [file('source.txt')] } },
+    promptValues,
+  });
+  await browser.open();
+  const invalidCount = promptValues.length - 1;
+  for (let i = 0; i <= invalidCount; i++) {
+    await browser.row('source.txt').fire('contextmenu');
+    await browser.menuButton('rename').click();
+    await flush();
+  }
+  assert.equal(browser.calls.move.length, 1);
+  assert.deepEqual(browser.calls.move[0], ['target', '/source.txt', '/ 新 名字 .txt ']);
+  assert.equal(browser.toasts.filter(item => /Invalid file name/.test(item.message)).length, invalidCount);
+});
+
+test('Space activates file and directory rows and prevents default scrolling', async () => {
+  const browser = createBrowser({ listings: {
+    '/': { path: '/', files: [dir('folder'), file('space.txt')] },
+    '/folder': { path: '/folder', files: [] },
+  } });
+  await browser.open();
+  const fileEvent = await browser.row('space.txt').fire('keydown', { key: ' ' });
+  await flush();
+  assert.equal(fileEvent.defaultPrevented, true);
+  assert.deepEqual(browser.calls.read, [['target', '/space.txt']]);
+  const dirEvent = await browser.row('folder').fire('keydown', { key: ' ' });
+  await flush();
+  assert.equal(dirEvent.defaultPrevented, true);
+  assert.deepEqual(browser.calls.list.at(-1), ['target', '/folder']);
+});
+
 test('files over 2 MiB skip ReadRemoteFile and offer real Download; exact 2 MiB is readable', async () => {
   const oversized = file('large.bin', 2 * 1024 * 1024 + 1);
   const boundary = file('boundary.txt', 2 * 1024 * 1024);
@@ -511,6 +651,11 @@ test('browser mock exposes aligned Size/Mode columns and responsive gap styles',
   assert.equal(headers[3].className, 'fb-col-mode');
   assert.ok(browser.row('layout.txt').querySelector('.fb-size'));
   assert.ok(browser.row('layout.txt').querySelector('.fb-mode'));
+  const list = browser.dock().querySelector('#fb-list-files-target');
+  const headerScroll = browser.dock().querySelector('#fb-head-scroll-files-target');
+  list.scrollLeft = 73;
+  await list.fire('scroll');
+  assert.equal(headerScroll.scrollLeft, 73, 'Size/Mode header follows horizontal list scrolling');
   const css = fs.readFileSync(path.join(__dirname, '../dist/style.css'), 'utf8');
   const headerRule = /\.fb-col-header \{([^}]+)\}/.exec(css)[1];
   const rowRule = /\.fb-item \{([^}]+)\}/.exec(css)[1];

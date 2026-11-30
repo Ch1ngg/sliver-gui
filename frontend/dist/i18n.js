@@ -1140,6 +1140,7 @@ Pivot / 隧道（仅限会话）：
     'Open / Read': '打开 / 读取',
     'Copy path': '复制路径',
     'Path copied': '路径已复制',
+    'Invalid file name. Enter a base name without path separators.': '文件名无效。请输入不含路径分隔符的文件名。',
     'Reading…': '正在读取…',
     'File is larger than 2 MiB. Download it to view its contents.': '文件超过 2 MiB，无法在此预览。请下载后查看。',
     'Binary file. Download it to view its contents.': '二进制文件无法在此预览，请下载后查看。',

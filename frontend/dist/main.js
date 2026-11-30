@@ -246,7 +246,10 @@ document.getElementById('disconnect-btn').addEventListener('click', async () => 
   document.getElementById('config-path').textContent = '';
   document.getElementById('interact-tabs').innerHTML = '';
   document.getElementById('interact-panels').innerHTML = '<div class="empty-interact" id="empty-interact"><p>Double-click an agent to interact.</p></div>';
-  for (const k in openTabs) delete openTabs[k];
+  for (const k in openTabs) {
+    if (typeof openTabs[k].onClose === 'function') openTabs[k].onClose();
+    delete openTabs[k];
+  }
   for (const k in notesMap) delete notesMap[k];
   for (const k in integrityMap) delete integrityMap[k];
   // Clear transient graph state so jump lineage / drags don't leak into the next
@@ -1101,6 +1104,7 @@ function closeTab(id) {
     App().StopInteractiveShell(t.tid).catch(()=>{});
     if (window.runtime) { window.runtime.EventsOff(t.evtOut); window.runtime.EventsOff(t.evtClose); }
   }
+  if (t && typeof t.onClose === 'function') t.onClose();
   delete openTabs[id];
   document.querySelector(`.interact-tab[data-tid="${id}"]`)?.remove();
   document.getElementById(`ip-${id}`)?.remove();
@@ -3049,7 +3053,9 @@ document.getElementById('reconnect-cancel-btn').addEventListener('click', async 
 async function openFileBrowser(sessionID) {
   const dockId = `files-${sessionID}`;
   if (openTabs[dockId]) { activateTab(dockId); return; }
-  openTabs[dockId] = { kind: 'dock' };
+  const instanceToken = Symbol(dockId);
+  const tabState = { kind: 'dock', instanceToken, onClose: null };
+  openTabs[dockId] = tabState;
   document.getElementById('empty-interact')?.remove();
 
   const tab = document.createElement('button'); tab.className = 'interact-tab'; tab.dataset.tid = dockId;
@@ -3061,6 +3067,13 @@ async function openFileBrowser(sessionID) {
   panel.innerHTML = `<div style="display:flex;flex-direction:column;flex:1;min-height:0" id="fb-dock-${dockId}"><p style="padding:10px;color:var(--muted)">Loading file structure...</p></div>`;
   document.getElementById('interact-panels').appendChild(panel);
   activateTab(dockId);
+  const container = document.getElementById(`fb-dock-${dockId}`);
+  let disposed = false;
+
+  function isCurrentInstance(capturedContainer = container) {
+    return !disposed && openTabs[dockId]?.instanceToken === instanceToken &&
+      document.getElementById(`fb-dock-${dockId}`) === capturedContainer;
+  }
 
   // File type icon mapping
   function fileIcon(name, isDir) {
@@ -3145,10 +3158,21 @@ async function openFileBrowser(sessionID) {
     contextMenu?.remove();
     contextMenu = null;
   }
-  document.addEventListener('click', event => {
+  function onDocumentClick(event) {
     if (contextMenu && !event.target?.closest?.('.fb-context-menu')) closeContextMenu();
-  });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeContextMenu(); });
+  }
+  function onDocumentKeydown(event) { if (event.key === 'Escape') closeContextMenu(); }
+  document.addEventListener('click', onDocumentClick);
+  document.addEventListener('keydown', onDocumentKeydown);
+  tabState.onClose = () => {
+    if (disposed) return;
+    disposed = true;
+    navigationEpoch++;
+    previewEpoch++;
+    closeContextMenu();
+    document.removeEventListener('click', onDocumentClick);
+    document.removeEventListener('keydown', onDocumentKeydown);
+  };
 
   function toolbarHTML() {
     const upDisabled = !currentLocation || currentLocation.type === 'roots' || (!isWindows() && currentLocation.path === '/');
@@ -3181,8 +3205,7 @@ async function openFileBrowser(sessionID) {
     navigate(isWindows() ? { type: 'roots' } : { type: 'dir', path: '/' });
   }
   function wireToolbar() {
-    const container = document.getElementById(`fb-dock-${dockId}`);
-    if (!container) return;
+    if (!isCurrentInstance(container)) return;
     container.querySelector(`#fb-back-${dockId}`)?.addEventListener('click', goBack);
     container.querySelector(`#fb-fwd-${dockId}`)?.addEventListener('click', goForward);
     container.querySelector(`#fb-up-${dockId}`)?.addEventListener('click', goUp);
@@ -3229,7 +3252,7 @@ async function openFileBrowser(sessionID) {
   }
 
   async function navigate(location, addToHistory = true) {
-    if (!location) return;
+    if (!location || !isCurrentInstance(container)) return;
     const requested = cloneLocation(location);
     currentLocation = requested;
     const epoch = ++navigationEpoch;
@@ -3250,8 +3273,7 @@ async function openFileBrowser(sessionID) {
     } catch (error) {
       result = { error: String(error) };
     }
-    const container = document.getElementById(`fb-dock-${dockId}`);
-    if (epoch !== navigationEpoch || !container) return;
+    if (epoch !== navigationEpoch || !isCurrentInstance(container)) return;
     if (result.error) {
       toast('error', result.error);
       container.innerHTML = `<div class="file-browser">${toolbarHTML()}<div class="fb-load-error" role="alert">Error: ${esc(result.error)}</div></div>`;
@@ -3267,8 +3289,7 @@ async function openFileBrowser(sessionID) {
   }
 
   function renderView(entries, address, status) {
-    const container = document.getElementById(`fb-dock-${dockId}`);
-    if (!container) return;
+    if (!isCurrentInstance(container)) return;
     let rows = entries.map((entry, index) => {
       const f = entry.file;
       return `<div class="fb-item${f.isDir ? ' dir' : ''}" data-index="${index}" tabindex="0" role="button">
@@ -3282,8 +3303,10 @@ async function openFileBrowser(sessionID) {
       ${toolbarHTML()}
       <div class="fb-body-split">
         <div class="fb-left-pane">
-          <div class="fb-col-header" aria-hidden="true">
-            <span></span><span class="fb-col-name">Name</span><span class="fb-col-size">Size</span><span class="fb-col-mode">Mode</span>
+          <div class="fb-col-header-scroll" id="fb-head-scroll-${dockId}">
+            <div class="fb-col-header" aria-hidden="true">
+              <span></span><span class="fb-col-name">Name</span><span class="fb-col-size">Size</span><span class="fb-col-mode">Mode</span>
+            </div>
           </div>
           <div class="fb-list" id="fb-list-${dockId}">${rows}</div>
         </div>
@@ -3297,6 +3320,9 @@ async function openFileBrowser(sessionID) {
       crumb.addEventListener('click', () => navigate(address.locations[Number(crumb.dataset.crumb)]));
     });
     wireToolbar();
+    const listEl = container.querySelector(`#fb-list-${dockId}`);
+    const headerScroll = container.querySelector(`#fb-head-scroll-${dockId}`);
+    listEl.addEventListener('scroll', () => { headerScroll.scrollLeft = listEl.scrollLeft; });
     let selectedItem = null;
     function select(item, entry) {
       if (selectedItem) selectedItem.classList.remove('selected');
@@ -3313,7 +3339,7 @@ async function openFileBrowser(sessionID) {
       item.addEventListener('click', () => select(item, entry));
       item.addEventListener('dblclick', () => open(entry));
       item.addEventListener('keydown', event => {
-        if (event.key !== 'Enter') return;
+        if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
         event.preventDefault();
         select(item, entry);
         open(entry);
@@ -3356,6 +3382,7 @@ async function openFileBrowser(sessionID) {
 
   function showPreview(file, fullPath) {
     const ticket = ++previewEpoch;
+    if (!isCurrentInstance(container)) return ticket;
     const pv = document.getElementById(`fb-preview-${dockId}`);
     if (!pv) return ticket;
     if (!file) {
@@ -3395,6 +3422,7 @@ async function openFileBrowser(sessionID) {
 
   async function readFile(file, fullPath) {
     const ticket = showPreview(file, fullPath);
+    if (!isCurrentInstance(container)) return;
     const size = Number(file.size) || 0;
     if (size > MAX_PREVIEW_BYTES) return;
     const readArea = document.getElementById(`fb-read-${dockId}`);
@@ -3404,12 +3432,12 @@ async function openFileBrowser(sessionID) {
     try {
       text = await App().ReadRemoteFile(sessionID, fullPath);
     } catch (error) {
-      if (ticket === previewEpoch && document.getElementById(`fb-read-${dockId}`) === readArea) {
+      if (ticket === previewEpoch && isCurrentInstance(container) && document.getElementById(`fb-read-${dockId}`) === readArea) {
         readArea.textContent = `Read failed: ${String(error)}`;
       }
       return;
     }
-    if (ticket !== previewEpoch || document.getElementById(`fb-read-${dockId}`) !== readArea) return;
+    if (ticket !== previewEpoch || !isCurrentInstance(container) || document.getElementById(`fb-read-${dockId}`) !== readArea) return;
     if (String(text).includes('\0')) {
       readArea.textContent = 'Binary file. Download it to view its contents.';
       return;
@@ -3448,7 +3476,11 @@ async function openFileBrowser(sessionID) {
     const directory = activeDirectory();
     const parent = parentPath(fullPath) || directory;
     const newName = await uiPrompt('New name:', file.name, { title: 'Rename', okLabel: 'Rename' });
-    if (newName === null || !newName || newName === file.name) return;
+    if (newName === null || newName === file.name) return;
+    if (!newName || newName === '.' || newName === '..' || /[/\\]/.test(newName) || /^[a-z]:/i.test(newName)) {
+      toast('error', 'Invalid file name. Enter a base name without path separators.');
+      return;
+    }
     const destination = joinPath(parent || '.', newName);
     try {
       await App().MoveFile(sessionID, fullPath, destination);
@@ -3508,8 +3540,7 @@ async function openFileBrowser(sessionID) {
   }
 
   async function initialize() {
-    const container = document.getElementById(`fb-dock-${dockId}`);
-    if (!container) return;
+    if (!isCurrentInstance(container)) return;
     const epoch = ++navigationEpoch;
     let result;
     try {
@@ -3517,7 +3548,7 @@ async function openFileBrowser(sessionID) {
     } catch (error) {
       result = { error: String(error) };
     }
-    if (epoch !== navigationEpoch || !document.getElementById(`fb-dock-${dockId}`)) return;
+    if (epoch !== navigationEpoch || !isCurrentInstance(container)) return;
     if (result.error) {
       container.innerHTML = `<div class="fb-load-error" role="alert">Error: ${esc(result.error)}</div><button class="fb-preview-btn" id="fb-retry-${dockId}">Retry</button>`;
       container.querySelector(`#fb-retry-${dockId}`)?.addEventListener('click', initialize);
