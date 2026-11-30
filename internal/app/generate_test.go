@@ -293,7 +293,17 @@ func TestBuildImplantConfigDefaultBeaconAndShellcode(t *testing.T) {
 		t.Errorf("default beacon timing = %d/%d", cfg.BeaconInterval, cfg.BeaconJitter)
 	}
 
+	req.Interval = 10
+	cfg, err = (&App{}).buildImplantConfig(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.BeaconInterval != 10*int64(time.Second) || cfg.BeaconJitter != 0 {
+		t.Errorf("partial legacy beacon timing = %d/%d, want 10s/0", cfg.BeaconInterval, cfg.BeaconJitter)
+	}
+
 	req.TimingSet = true
+	req.Interval = 60
 	req.Jitter = 0
 	cfg, err = (&App{}).buildImplantConfig(req)
 	if err != nil {

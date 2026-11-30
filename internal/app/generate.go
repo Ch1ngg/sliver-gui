@@ -427,8 +427,10 @@ func (a *App) buildImplantConfig(req GenerateRequest) (*clientpb.ImplantConfig, 
 	}
 	if req.Beacon {
 		interval := req.Interval
-		if interval == 0 {
+		jitter := req.Jitter
+		if !req.TimingSet && interval == 0 && jitter == 0 {
 			interval = 60
+			jitter = 30
 		}
 		cfg.BeaconInterval, err = secondsToNanoseconds(interval, "Beacon interval")
 		if err != nil {
@@ -436,10 +438,6 @@ func (a *App) buildImplantConfig(req GenerateRequest) (*clientpb.ImplantConfig, 
 		}
 		if interval < 5 {
 			return nil, fmt.Errorf("beacon interval must be at least 5 seconds")
-		}
-		jitter := req.Jitter
-		if !req.TimingSet && jitter == 0 {
-			jitter = 30
 		}
 		cfg.BeaconJitter, err = secondsToNanoseconds(jitter, "Beacon jitter")
 		if err != nil {
