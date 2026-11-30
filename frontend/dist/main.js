@@ -2755,12 +2755,13 @@ function profilesContent() {
       <form id="prof-form">
         <div class="gen-row">
           <div class="gen-field"><label>Name</label><input name="name" placeholder="win-mtls" required/></div>
-          <div class="gen-field"><label>Format</label><select name="format"><option value="exe">Executable</option><option value="shared">Shared Lib</option><option value="service">Service</option><option value="shellcode">Shellcode</option></select></div>
+          <div class="gen-field"><label>Format</label><select name="format"><option value="exe">Executable</option><option value="shared">Shared Lib</option><option value="archive">Go archive</option><option value="service">Service</option><option value="shellcode">Shellcode</option></select></div>
         </div>
         <div class="gen-row">
           <div class="gen-field"><label>OS</label><select name="goos"><option value="windows">Windows</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></div>
           <div class="gen-field"><label>Arch</label><select name="goarch"><option value="amd64">amd64</option><option value="386">386</option><option value="arm64">arm64</option></select></div>
         </div>
+        <div class="gen-row"><div class="gen-field" style="flex:2"><label>Exported symbols</label><input name="exports" placeholder="SymbolOne, SymbolTwo"/></div></div>
         <div class="gen-row"><div class="gen-field" style="flex:2"><label>C2 URL</label><input name="c2Url" placeholder="mtls://ip:port" required/></div></div>
         <div class="gen-row">
           <label class="check-label"><input type="checkbox" name="debug"/> Debug</label>
@@ -2788,7 +2789,7 @@ function wireProfileForm() {
   });
   f.addEventListener('submit', async e => {
     e.preventDefault();
-    const req = { name:f.name.value, goos:f.goos.value, goarch:f.goarch.value, format:f.format.value, c2Url:f.c2Url.value, debug:f.debug.checked, beacon:f.beacon.checked, interval:parseInt(f.interval?.value)||60, jitter:parseInt(f.jitter?.value)||0 };
+    const req = { name:f.name.value, goos:f.goos.value, goarch:f.goarch.value, format:f.format.value, c2Url:f.c2Url.value, exports:f.exports.value, debug:f.debug.checked, beacon:f.beacon.checked, interval:parseInt(f.interval?.value)||60, jitter:parseInt(f.jitter?.value)||0 };
     const msg = document.getElementById('prof-msg');
     msg.textContent = 'Saving...'; msg.className = 'status-msg';
     const r = await App().SaveImplantProfile(req).catch(e => String(e));

@@ -189,6 +189,12 @@ test('late save completion has no DOM or toast side effects after panel switch',
   const saving = current.ids['gen-save'].listeners.click();
   await Promise.resolve();
   await Promise.resolve();
+  assert.equal(current.ids['gen-listener'].disabled, true);
+  const c2Before = current.elements.c2Url.value;
+  current.ids['gen-listener'].value = 'mtls://busy-change.example:8888';
+  current.form.listeners.change({ target: current.ids['gen-listener'] });
+  assert.equal(current.elements.c2Url.value, c2Before);
+  assert.equal(current.ids['gen-listener'].value, '');
   harness.switchPanel();
   save.reject(new Error('late save failure'));
   await saving;
@@ -230,6 +236,22 @@ test('late generate completion has no DOM or download side effects after close',
   await pending;
   assert.deepEqual(events, []);
   assert.equal(current.ids['gen-result'].textContent, '');
+});
+
+test('invalid profile names disable save without disabling Generate', async t => {
+  const app = { GetCompilerInfo: async () => info, ListenerC2Options: async () => [] };
+  const harness = installHarness(t, app);
+  await GenerateUI.open();
+  const current = harness.current();
+  current.elements.profileName.value = '../invalid name';
+  current.elements.profileName.listeners.input();
+  assert.equal(current.ids['gen-save'].disabled, true);
+  assert.equal(current.ids['gen-submit'].disabled, false);
+  assert.match(current.ids['gen-profileName-error'].textContent, /Profile name must be alphanumeric/);
+  current.elements.profileName.value = 'valid-profile';
+  current.elements.profileName.listeners.input();
+  assert.equal(current.ids['gen-save'].disabled, false);
+  assert.equal(current.ids['gen-profileName-error'].textContent, '');
 });
 
 test('save retry clears stale errors at start and after success', async t => {

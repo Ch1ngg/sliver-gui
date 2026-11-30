@@ -33,6 +33,21 @@
   const FORMAT_LABELS = { executable: 'Executable', exe: 'Executable', shared: 'Shared library', service: 'Service', shellcode: 'Shellcode', archive: 'Go archive' };
 
   function cloneDefaults() { return { ...DEFAULTS, shellcode: { ...DEFAULTS.shellcode } }; }
+  function prefillState(prefill) {
+    const state = cloneDefaults();
+    if (!prefill || typeof prefill !== 'object') return state;
+    for (const key of Object.keys(DEFAULTS)) {
+      if (key === 'name' || key === 'shellcode' || prefill[key] === undefined || prefill[key] === null) continue;
+      state[key] = prefill[key];
+    }
+    if (prefill.shellcode && typeof prefill.shellcode === 'object') {
+      for (const key of Object.keys(DEFAULTS.shellcode)) {
+        if (prefill.shellcode[key] !== undefined && prefill.shellcode[key] !== null) state.shellcode[key] = prefill.shellcode[key];
+      }
+    }
+    state.format = normalizeFormat(state.format);
+    return state;
+  }
   function escapeHTML(value) {
     return value == null ? '' : String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -92,10 +107,13 @@
     if (existing.some(value => canonicalEndpoint(value) === canonical)) return { value: existing.join('\n'), added: false };
     return { value: [...existing, addition].join('\n'), added: true };
   }
+  function validGenerateName(name) {
+    return !name || (/^[\p{L}\p{N}._-]+$/u.test(name) && name !== '.' && !name.startsWith('..'));
+  }
   function validate(input, targets) {
     const errors = {};
     const name = input.name.trim().toLowerCase();
-    if (name && (!/^[\p{L}\p{N}._-]+$/u.test(name) || name === '.' || name.startsWith('..'))) errors.name = 'Build name must be alphanumeric or use dots, dashes, and underscores only';
+    if (!validGenerateName(name)) errors.name = 'Build name must be alphanumeric or use dots, dashes, and underscores only';
     if (!splitList(input.c2Url).length) errors.c2Url = 'At least one C2 endpoint is required';
     else {
       for (const raw of splitList(input.c2Url)) {
@@ -106,6 +124,7 @@
           const url = new URL(value);
           if (!['mtls:', 'http:', 'https:', 'dns:', 'wg:', 'namedpipe:', 'tcppivot:'].includes(url.protocol)) throw new Error('protocol');
           if (!url.hostname) throw new Error('host');
+          if (url.port && (!/^\d+$/.test(url.port) || Number(url.port) < 1 || Number(url.port) > 65535)) throw new Error('port');
           if (url.protocol === 'namedpipe:' && (input.goos !== 'windows' || !url.pathname.toLowerCase().startsWith('/pipe/'))) throw new Error('pipe');
         } catch (_) { errors.c2Url = `Invalid C2 endpoint: ${raw}`; break; }
       }
@@ -224,17 +243,11 @@
     openViewPanel('_generate', 'Generate', markup());
     const form = document.getElementById('gen-form');
     if (!form) return;
-    const session = { form, closed: false, busy: false, state: cloneDefaults(), targets: [], compilerReady: false, c2Modified: !!prefill, listeners: [] };
+    const session = { form, closed: false, busy: false, state: prefillState(prefill), targets: [], compilerReady: false, c2Modified: !!prefill, listeners: [] };
     active = session;
     watchSession(session);
     form.closest('.modal-body')?.classList.add('gen-modal-body');
-    if (prefill && typeof prefill === 'object') {
-      ['goos', 'goarch', 'format', 'c2Url', 'debug', 'beacon', 'interval', 'jitter'].forEach(key => {
-        if (prefill[key] !== undefined && prefill[key] !== null) session.state[key] = prefill[key];
-      });
-      session.state.format = normalizeFormat(session.state.format);
-      if (prefill.name) form.elements.profileName.value = prefill.name;
-    }
+    if (prefill && typeof prefill === 'object' && prefill.name) form.elements.profileName.value = prefill.name;
     bind(session);
     render(session);
     refreshState(session);
@@ -280,7 +293,9 @@
       refreshState(session);
     });
     form.addEventListener('change', event => {
-      if (event.target.id === 'gen-listener' && event.target.value) {
+      if (event.target.id !== 'gen-listener') return;
+      if (session.busy || !isCurrent(session)) { event.target.value = ''; return; }
+      if (event.target.value) {
         const base = session.c2Modified ? session.state.c2Url : '';
         const result = appendListenerEndpoint(base, event.target.value);
         session.state.c2Url = result.value;
@@ -351,9 +366,11 @@
   function refreshState(session) {
     const errors = validate(session.state, session.targets);
     session.errors = errors;
+    const profileName = session.form.elements.profileName.value.trim().toLowerCase();
+    session.profileNameError = profileName && !validGenerateName(profileName) ? 'Profile name must be alphanumeric or use dots, dashes, and underscores only' : '';
     session.form.querySelectorAll('[data-gen-error]').forEach(el => {
       const key = el.dataset.genError;
-      const message = key === 'shellcode' ? errors.shellcode : errors[key];
+      const message = key === 'shellcode' ? errors.shellcode : key === 'profileName' ? session.profileNameError : errors[key];
       el.textContent = message || '';
       const control = session.form.elements[key];
       if (control) control.setAttribute('aria-invalid', message ? 'true' : 'false');
@@ -361,9 +378,9 @@
     const busy = session.busy;
     session.form.querySelectorAll('input,select,textarea,button').forEach(control => {
       if (control.id === 'gen-reset') control.disabled = busy;
-      else if (control.id === 'gen-save') control.disabled = busy || !session.compilerReady || Object.keys(errors).length > 0 || !session.form.elements.profileName.value.trim();
+      else if (control.id === 'gen-save') control.disabled = busy || !session.compilerReady || Object.keys(errors).length > 0 || !!session.profileNameError || !profileName;
       else if (control.id === 'gen-submit') control.disabled = busy || !session.compilerReady || Object.keys(errors).length > 0;
-      else if (control.name !== 'profileName' && control.id !== 'gen-listener') control.disabled = busy || (control.name === 'runAtLoad' && session.state.format !== 'shared');
+      else control.disabled = busy || (control.name === 'runAtLoad' && session.state.format !== 'shared');
     });
     document.getElementById('gen-save').textContent = session.saving ? 'Saving…' : 'Save profile';
     document.getElementById('gen-submit').textContent = session.generating ? 'Building…' : 'Generate and save';
@@ -371,7 +388,7 @@
   }
   function profileRequest(session, name) { const request = buildRequest(session.state); request.name = name.trim().toLowerCase(); return request; }
   async function saveProfile(session) {
-    if (!isCurrent(session) || session.busy || Object.keys(session.errors || {}).length) return;
+    if (!isCurrent(session) || session.busy || session.profileNameError || Object.keys(session.errors || {}).length) return;
     const name = session.form.elements.profileName.value.trim().toLowerCase();
     if (!name) return;
     const actionError = session.form.querySelector('#gen-action-error');
@@ -420,5 +437,5 @@
     }
   }
 
-  return { open, defaults: cloneDefaults, normalizeTarget, appendListenerEndpoint, canonicalEndpoint, buildRequest, validate, splitList };
+  return { open, defaults: cloneDefaults, prefillState, normalizeTarget, appendListenerEndpoint, canonicalEndpoint, buildRequest, validate, splitList };
 });

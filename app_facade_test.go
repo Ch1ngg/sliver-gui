@@ -100,6 +100,8 @@ func assertNoInternalAppDTO(t *testing.T, method string, typ reflect.Type, visit
 
 func TestGenerateRequestDTOsHaveIdenticalJSONFields(t *testing.T) {
 	assertGenerateJSONShape(t, reflect.TypeOf(GenerateRequest{}), reflect.TypeOf(gui.GenerateRequest{}))
+	assertGenerateJSONShape(t, reflect.TypeOf(ProfileView{}), reflect.TypeOf(GenerateRequest{}))
+	assertGenerateJSONShape(t, reflect.TypeOf(gui.ProfileView{}), reflect.TypeOf(gui.GenerateRequest{}))
 }
 
 func assertGenerateJSONShape(t *testing.T, mainType, internalType reflect.Type) {
@@ -150,5 +152,16 @@ func TestConvertGenerateRequestPreservesCompleteJSON(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("converted JSON = %s, want %s", convertedJSON, input)
+	}
+	profileJSON, err := json.Marshal(convertProfileViewFromGUI(gui.ProfileView(convertGenerateRequestToGUI(request))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	if err := json.Unmarshal(profileJSON, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("profile JSON = %s, want %s", profileJSON, input)
 	}
 }

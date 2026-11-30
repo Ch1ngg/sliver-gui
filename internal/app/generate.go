@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -243,16 +244,69 @@ func applyOutputFormat(cfg *clientpb.ImplantConfig, format clientpb.OutputFormat
 
 // ─── Implant Profiles ───────────────────────────────────────────────────────────
 
-type ProfileView struct {
-	Name     string `json:"name"`
-	GOOS     string `json:"goos"`
-	GOARCH   string `json:"goarch"`
-	Format   string `json:"format"`
-	C2URL    string `json:"c2Url"`
-	Debug    bool   `json:"debug"`
-	Beacon   bool   `json:"beacon"`
-	Interval int64  `json:"interval"`
-	Jitter   int64  `json:"jitter"`
+type ProfileView GenerateRequest
+
+// generateRequestFromConfig converts a saved protobuf profile back to the
+// complete request shape consumed by Generate, Save Profile, and prefill.
+// C2 priority is normalized for transport while every configured option is
+// retained, including explicit zero/false values.
+func generateRequestFromConfig(name string, cfg *clientpb.ImplantConfig) GenerateRequest {
+	req := GenerateRequest{Name: name, TimingSet: true}
+	if cfg == nil {
+		return req
+	}
+	orderedC2 := append([]*clientpb.ImplantC2(nil), cfg.C2...)
+	sort.SliceStable(orderedC2, func(i, j int) bool { return orderedC2[i].Priority < orderedC2[j].Priority })
+	urls := make([]string, 0, len(orderedC2))
+	for _, endpoint := range orderedC2 {
+		urls = append(urls, endpoint.URL)
+	}
+	reconnect := cfg.ReconnectInterval / int64(time.Second)
+	pollTimeout := cfg.PollTimeout / int64(time.Second)
+	maxErrors := int64(cfg.MaxConnectionErrors)
+	obfuscate := cfg.ObfuscateSymbols
+	netGo := cfg.NetGoEnabled
+	wgKeyPort := int64(cfg.WGKeyExchangePort)
+	wgTCPPort := int64(cfg.WGTcpCommsPort)
+	req.GOOS = cfg.GOOS
+	req.GOARCH = cfg.GOARCH
+	req.Format = requestFormatFromProto(cfg.Format)
+	req.C2URL = strings.Join(urls, "\n")
+	req.Debug = cfg.Debug
+	req.Beacon = cfg.IsBeacon
+	req.Interval = cfg.BeaconInterval / int64(time.Second)
+	req.Jitter = cfg.BeaconJitter / int64(time.Second)
+	req.TemplateName = cfg.TemplateName
+	req.ConnectionStrategy = cfg.ConnectionStrategy
+	req.ReconnectSeconds = &reconnect
+	req.PollTimeoutSeconds = &pollTimeout
+	req.MaxConnectionErrors = &maxErrors
+	req.Evasion = cfg.Evasion
+	req.ObfuscateSymbols = &obfuscate
+	req.NetGo = &netGo
+	req.RunAtLoad = cfg.RunAtLoad
+	req.Exports = strings.Join(cfg.Exports, ",")
+	req.CanaryDomains = strings.Join(cfg.CanaryDomains, "\n")
+	req.HTTPC2Profile = cfg.HTTPC2ConfigName
+	req.WGPeerTunIP = cfg.WGPeerTunIP
+	req.WGKeyExchangePort = &wgKeyPort
+	req.WGTcpCommsPort = &wgTCPPort
+	req.LimitDomainJoined = cfg.LimitDomainJoined
+	req.LimitDatetime = cfg.LimitDatetime
+	req.LimitHostname = cfg.LimitHostname
+	req.LimitUsername = cfg.LimitUsername
+	req.LimitFileExists = cfg.LimitFileExists
+	req.LimitLocale = cfg.LimitLocale
+	if cfg.ShellcodeConfig != nil {
+		compress := cfg.ShellcodeConfig.Compress == 2
+		req.Shellcode = &ShellcodeOptions{
+			Compress: &compress, Entropy: int64(cfg.ShellcodeConfig.Entropy),
+			ExitOption: int64(cfg.ShellcodeConfig.ExitOpt), Bypass: int64(cfg.ShellcodeConfig.Bypass),
+			Headers: int64(cfg.ShellcodeConfig.Headers), RunInThread: cfg.ShellcodeConfig.Thread,
+			Unicode: cfg.ShellcodeConfig.Unicode, OriginalEntryPoint: int64(cfg.ShellcodeConfig.OEP),
+		}
+	}
+	return req
 }
 
 func (a *App) ListImplantProfiles() ([]ProfileView, error) {
@@ -266,20 +320,7 @@ func (a *App) ListImplantProfiles() ([]ProfileView, error) {
 	}
 	out := make([]ProfileView, 0, len(resp.Profiles))
 	for _, p := range resp.Profiles {
-		v := ProfileView{Name: p.Name}
-		if p.Config != nil {
-			v.GOOS = p.Config.GOOS
-			v.GOARCH = p.Config.GOARCH
-			v.Format = requestFormatFromProto(p.Config.Format)
-			v.Debug = p.Config.Debug
-			v.Beacon = p.Config.IsBeacon
-			v.Interval = p.Config.BeaconInterval / int64(time.Second)
-			v.Jitter = p.Config.BeaconJitter / int64(time.Second)
-			if len(p.Config.C2) > 0 {
-				v.C2URL = p.Config.C2[0].URL
-			}
-		}
-		out = append(out, v)
+		out = append(out, ProfileView(generateRequestFromConfig(p.Name, p.Config)))
 	}
 	return out, nil
 }

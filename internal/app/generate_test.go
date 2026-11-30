@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/bishopfox/sliver/protobuf/clientpb"
+	"google.golang.org/protobuf/proto"
 )
 
 func generateTestPtr[T any](value T) *T {
@@ -170,6 +171,96 @@ func TestBuildImplantConfigMapsCompleteOptions(t *testing.T) {
 	}
 }
 
+func TestGenerateRequestFromConfigRoundTripsCompleteProfile(t *testing.T) {
+	req := validGenerateRequest()
+	req.Name = "complete-profile"
+	req.Format = "shellcode"
+	req.Beacon = true
+	req.Interval = 45
+	req.Jitter = 0
+	req.TimingSet = true
+	req.C2URL = "mtls://one.example.test:8888\nhttps://two.example.test:8443\ndns://three.example.test"
+	req.TemplateName = "custom"
+	req.ConnectionStrategy = "rd"
+	req.ReconnectSeconds = generateTestPtr[int64](0)
+	req.PollTimeoutSeconds = generateTestPtr[int64](9)
+	req.MaxConnectionErrors = generateTestPtr[int64](0)
+	req.Evasion = true
+	req.ObfuscateSymbols = generateTestPtr(false)
+	req.NetGo = generateTestPtr(false)
+	req.Exports = "Main,Helper"
+	req.CanaryDomains = "one.test,two.test."
+	req.HTTPC2Profile = "web"
+	req.WGPeerTunIP = "100.64.0.8"
+	req.WGKeyExchangePort = generateTestPtr[int64](1338)
+	req.WGTcpCommsPort = generateTestPtr[int64](8889)
+	req.LimitDomainJoined = true
+	req.LimitDatetime = "2027-01-01T00:00:00Z"
+	req.LimitHostname = "host"
+	req.LimitUsername = "user"
+	req.LimitFileExists = "C:\\marker"
+	req.LimitLocale = "en-US"
+	req.Shellcode = &ShellcodeOptions{Compress: generateTestPtr(false), Entropy: 2, ExitOption: 2, Bypass: 1, Headers: 2, RunInThread: true, Unicode: true, OriginalEntryPoint: 4096}
+	original, err := (&App{}).buildImplantConfig(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Deliberately store the slice out of priority order; DTO conversion must
+	// restore endpoint priority without mutating the saved protobuf.
+	original.C2[0], original.C2[2] = original.C2[2], original.C2[0]
+	roundTrip := generateRequestFromConfig(req.Name, original)
+	if roundTrip.C2URL != "mtls://one.example.test:8888\nhttps://two.example.test:8443/\ndns://three.example.test" {
+		t.Fatalf("round-trip C2 priority = %q", roundTrip.C2URL)
+	}
+	if original.C2[0].Priority != 2 || original.C2[2].Priority != 0 {
+		t.Fatal("DTO conversion mutated saved C2 order")
+	}
+	original.C2[0], original.C2[2] = original.C2[2], original.C2[0]
+	if !roundTrip.TimingSet || roundTrip.Jitter != 0 || *roundTrip.MaxConnectionErrors != 0 || *roundTrip.ObfuscateSymbols || *roundTrip.NetGo {
+		t.Fatalf("explicit zero/false options lost: %+v", roundTrip)
+	}
+	rebuilt, err := (&App{}).buildImplantConfig(roundTrip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(rebuilt, original) {
+		t.Fatalf("round-trip config mismatch:\n got %+v\nwant %+v", rebuilt, original)
+	}
+}
+
+func TestCloneProfileConfigPreservesOptionsForSpawn(t *testing.T) {
+	original, err := (&App{}).buildImplantConfig(GenerateRequest{
+		Name: "spawn-profile", GOOS: "windows", GOARCH: "amd64", Format: "shellcode",
+		C2URL:              "mtls://one.example.test:8888\nhttps://two.example.test:8443",
+		ConnectionStrategy: "r", Evasion: true, NetGo: generateTestPtr(false),
+		LimitHostname: "host-only", WGPeerTunIP: "100.64.0.9",
+		Shellcode: validShellcodeOptions(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloned, err := cloneProfileConfig("spawn-profile", original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(cloned, original) {
+		t.Fatalf("clone differs from saved profile: %+v", cloned)
+	}
+	prepareAutoGenerateConfig(cloned, "linux", "arm64", true)
+	if len(cloned.C2) != 2 || cloned.C2[0].URL != original.C2[0].URL || cloned.C2[1].URL != original.C2[1].URL {
+		t.Fatalf("spawn dropped or reordered C2 endpoints: %+v", cloned.C2)
+	}
+	if cloned.ConnectionStrategy != "r" || !cloned.Evasion || cloned.NetGoEnabled || cloned.LimitHostname != "host-only" || cloned.WGPeerTunIP != "100.64.0.9" {
+		t.Fatalf("spawn dropped generation options: %+v", cloned)
+	}
+	if cloned.GOOS != "linux" || cloned.GOARCH != "arm64" || cloned.Format != clientpb.OutputFormat_EXECUTABLE || cloned.ShellcodeConfig != nil {
+		t.Fatalf("spawn target/format was not normalized on clone: %+v", cloned)
+	}
+	if original.GOOS != "windows" || original.Format != clientpb.OutputFormat_SHELLCODE || original.ShellcodeConfig == nil {
+		t.Fatalf("spawn mutated saved profile: %+v", original)
+	}
+}
+
 func TestBuildImplantConfigFormats(t *testing.T) {
 	tests := []struct {
 		format        string
@@ -223,8 +314,8 @@ func TestRequestFormatFromProto(t *testing.T) {
 }
 
 func TestPrepareAutoGenerateConfigClearsProfileFormatState(t *testing.T) {
-	// profileConfig rebuilds saved profiles as shellcode before autoGenerate
-	// forces an executable for spawn. Start with that exact configuration shape.
+	// Spawn normalizes the cloned saved profile before forcing an executable.
+	// Start with shellcode state to verify every mutually exclusive flag clears.
 	req := validGenerateRequest()
 	req.Format = "shellcode"
 	cfg, err := (&App{}).buildImplantConfig(req)

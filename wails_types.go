@@ -366,17 +366,7 @@ type ProcessView struct {
 	CmdLine    string `json:"cmdLine"`
 }
 
-type ProfileView struct {
-	Name     string `json:"name"`
-	GOOS     string `json:"goos"`
-	GOARCH   string `json:"goarch"`
-	Format   string `json:"format"`
-	C2URL    string `json:"c2Url"`
-	Debug    bool   `json:"debug"`
-	Beacon   bool   `json:"beacon"`
-	Interval int64  `json:"interval"`
-	Jitter   int64  `json:"jitter"`
-}
+type ProfileView GenerateRequest
 
 type RegistryValue struct {
 	Name  string `json:"name"`

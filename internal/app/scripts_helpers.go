@@ -358,9 +358,9 @@ func prepareAutoGenerateConfig(config *clientpb.ImplantConfig, osTarget, arch st
 			config.BeaconJitter = 30 * int64(time.Second)
 		}
 	}
-	// profileConfig deliberately produces shellcode for injection consumers.
-	// Spawn needs an executable, so clear every mutually exclusive format flag
-	// and shellcode-only payload instead of changing Format alone.
+	// Spawn needs an executable regardless of the saved profile format. Normalize
+	// only the cloned config returned by profileConfig, preserving all other
+	// endpoints and generation options.
 	applyOutputFormat(config, clientpb.OutputFormat_EXECUTABLE, false)
 }
 

@@ -124,6 +124,11 @@ test('validation rejects invalid timing, target, exports, and C2 values', () => 
   state.c2Url = 'file:///tmp/payload';
   errors = GenerateUI.validate(state, targets);
   assert.match(errors.c2Url, /Invalid C2 endpoint/);
+  state.c2Url = 'mtls://localhost:0';
+  errors = GenerateUI.validate(state, targets);
+  assert.match(errors.c2Url, /Invalid C2 endpoint/);
+  state.c2Url = 'mtls://localhost:65535';
+  assert.equal(GenerateUI.validate(state, targets).c2Url, undefined);
   state.c2Url = 'mtls://localhost:8888';
   state.format = 'shellcode';
   state.shellcode.originalEntryPoint = -1;
@@ -190,6 +195,58 @@ test('field descriptions and live errors are programmatically associated', () =>
   assert.match(source, /role="status" aria-live="polite" aria-atomic="true"/);
   assert.match(source, /id="gen-c2Url-description"[^>]*>One URL/);
   assert.match(source, /aria-describedby="gen-c2Url-description gen-c2Url-error"/);
+});
+
+test('complete profile prefill preserves all request options and legacy defaults', () => {
+  const original = GenerateUI.defaults();
+  original.c2Url = 'mtls://one.example:8888\nhttps://two.example:8443';
+  original.format = 'shellcode';
+  original.beacon = true;
+  original.interval = 45;
+  original.jitter = 0;
+  original.connectionStrategy = 'rd';
+  original.reconnectSeconds = 0;
+  original.pollTimeoutSeconds = 9;
+  original.maxConnectionErrors = 0;
+  original.evasion = true;
+  original.obfuscateSymbols = false;
+  original.netGo = false;
+  original.exports = 'Main,Helper';
+  original.canaryDomains = 'one.test.\ntwo.test.';
+  original.httpC2Profile = 'web';
+  original.wgPeerTunIp = '100.64.0.8';
+  original.wgKeyExchangePort = 1338;
+  original.wgTcpCommsPort = 8889;
+  original.limitDomainJoined = true;
+  original.limitDatetime = '2027-01-01T00:00';
+  original.limitHostname = 'host';
+  original.limitUsername = 'user';
+  original.limitFileExists = 'C:\\marker';
+  original.limitLocale = 'en-US';
+  original.shellcode = { compress: false, entropy: 2, exitOption: 2, bypass: 1, headers: 2, runInThread: true, unicode: true, originalEntryPoint: 4096 };
+  const profile = { ...GenerateUI.buildRequest(original), name: 'complete-profile' };
+  const loaded = GenerateUI.prefillState(profile);
+  const roundTrip = GenerateUI.buildRequest(loaded);
+  assert.equal(roundTrip.name, '');
+  assert.deepEqual({ ...roundTrip, name: profile.name }, profile);
+  const legacy = GenerateUI.prefillState({ goos: 'linux', c2Url: 'mtls://legacy', beacon: true, interval: 10, jitter: 0 });
+  assert.equal(legacy.goarch, 'amd64');
+  assert.equal(legacy.reconnectSeconds, 60);
+  assert.equal(legacy.obfuscateSymbols, true);
+  assert.equal(legacy.jitter, 0);
+});
+
+test('legacy Profiles form submits exports for shared and archive output', () => {
+  const main = fs.readFileSync(path.resolve(__dirname, '../dist/main.js'), 'utf8');
+  assert.match(main, /<option value="archive">Go archive<\/option>/);
+  assert.match(main, /<input name="exports" placeholder="SymbolOne, SymbolTwo"\/>/);
+  assert.match(main, /exports:f\.exports\.value/);
+});
+
+test('error wrappers recursively translate backend application errors', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../dist/i18n.js'), 'utf8');
+  assert.match(source, /无法保存配置：\$\{translateApplicationError\(match\.groups\.error\)\}/);
+  assert.match(source, /生成失败：\$\{translateApplicationError\(match\.groups\.error\)\}/);
 });
 
 test('classic scripts load GenerateUI before main delegation', () => {

@@ -693,6 +693,30 @@ func convertGenerateRequestToGUI(v GenerateRequest) gui.GenerateRequest {
 	return converted
 }
 
+func convertGenerateRequestFromGUI(v gui.GenerateRequest) GenerateRequest {
+	converted := GenerateRequest{
+		Name: v.Name, GOOS: v.GOOS, GOARCH: v.GOARCH, Format: v.Format, C2URL: v.C2URL,
+		Debug: v.Debug, Beacon: v.Beacon, Interval: v.Interval, Jitter: v.Jitter, TimingSet: v.TimingSet,
+		TemplateName: v.TemplateName, ConnectionStrategy: v.ConnectionStrategy,
+		ReconnectSeconds: v.ReconnectSeconds, PollTimeoutSeconds: v.PollTimeoutSeconds,
+		MaxConnectionErrors: v.MaxConnectionErrors, Evasion: v.Evasion,
+		ObfuscateSymbols: v.ObfuscateSymbols, NetGo: v.NetGo, RunAtLoad: v.RunAtLoad,
+		Exports: v.Exports, CanaryDomains: v.CanaryDomains, HTTPC2Profile: v.HTTPC2Profile,
+		WGPeerTunIP: v.WGPeerTunIP, WGKeyExchangePort: v.WGKeyExchangePort,
+		WGTcpCommsPort: v.WGTcpCommsPort, LimitDomainJoined: v.LimitDomainJoined,
+		LimitDatetime: v.LimitDatetime, LimitHostname: v.LimitHostname, LimitUsername: v.LimitUsername,
+		LimitFileExists: v.LimitFileExists, LimitLocale: v.LimitLocale,
+	}
+	if v.Shellcode != nil {
+		converted.Shellcode = &ShellcodeOptions{
+			Compress: v.Shellcode.Compress, Entropy: v.Shellcode.Entropy, ExitOption: v.Shellcode.ExitOption,
+			Bypass: v.Shellcode.Bypass, Headers: v.Shellcode.Headers, RunInThread: v.Shellcode.RunInThread,
+			Unicode: v.Shellcode.Unicode, OriginalEntryPoint: v.Shellcode.OriginalEntryPoint,
+		}
+	}
+	return converted
+}
+
 func convertGenerateResultFromGUI(v gui.GenerateResult) GenerateResult {
 	return GenerateResult(v)
 }
@@ -1026,7 +1050,7 @@ func convertHostViewFromGUISlice(v []gui.HostView) []HostView {
 }
 
 func convertProfileViewFromGUI(v gui.ProfileView) ProfileView {
-	return ProfileView(v)
+	return ProfileView(convertGenerateRequestFromGUI(gui.GenerateRequest(v)))
 }
 
 func convertProfileViewFromGUISlice(v []gui.ProfileView) []ProfileView {

@@ -14,6 +14,7 @@ import (
 	"github.com/bishopfox/sliver/protobuf/commonpb"
 	"github.com/bishopfox/sliver/protobuf/sliverpb"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"google.golang.org/protobuf/proto"
 )
 
 // ─── Sessions ────────────────────────────────────────────────────────────────
@@ -429,29 +430,20 @@ func (a *App) profileConfig(name string) (*clientpb.ImplantConfig, error) {
 	}
 	for _, p := range profiles.Profiles {
 		if p.Name == name {
-			if p.Config == nil {
-				return nil, fmt.Errorf("profile %q has no config", name)
-			}
-			// getsystem/migrate inject SHELLCODE into a process, so rebuild a
-			// fresh, complete config from the profile's core params with the
-			// format forced to shellcode. This avoids stale/partial fields from
-			// the DB round-trip that can produce invalid generated source.
-			req := GenerateRequest{
-				GOOS:   p.Config.GOOS,
-				GOARCH: p.Config.GOARCH,
-				Format: "shellcode",
-				Debug:  p.Config.Debug,
-			}
-			if len(p.Config.C2) > 0 {
-				req.C2URL = p.Config.C2[0].URL
-			}
-			if req.C2URL == "" {
-				return nil, fmt.Errorf("profile %q has no C2 URL", name)
-			}
-			return a.buildImplantConfig(req)
+			return cloneProfileConfig(name, p.Config)
 		}
 	}
 	return nil, fmt.Errorf("implant profile %q not found — create one in the Profiles panel first", name)
+}
+
+func cloneProfileConfig(name string, config *clientpb.ImplantConfig) (*clientpb.ImplantConfig, error) {
+	if config == nil {
+		return nil, fmt.Errorf("profile %q has no config", name)
+	}
+	if len(config.C2) == 0 {
+		return nil, fmt.Errorf("profile %q has no C2 URL", name)
+	}
+	return proto.Clone(config).(*clientpb.ImplantConfig), nil
 }
 
 // ExecuteShellcode injects shellcode (opened via a native dialog) into a process.
