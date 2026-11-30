@@ -133,22 +133,23 @@
     if (jobID == null) return unique.sort((left, right) => Number(left.id) - Number(right.id));
     return unique.filter(job => Number(job.id) === Number(jobID));
   }
-  function jobHost(job) {
-    const explicit = job && (job.host || job.bindHost || job.address);
-    if (!explicit) return '—';
-    const text = String(explicit);
-    if (text.startsWith('[') && text.includes(']')) return text.slice(1, text.indexOf(']'));
-    return (text.match(/:/g) || []).length === 1 ? text.replace(/:\d+$/, '') : text;
+  function jobDomains(job) {
+    return (Array.isArray(job && job.domains) ? job.domains : [])
+      .map(domain => String(domain || '').trim()).filter(Boolean);
   }
-  function protocolLabel(value) {
-    const normalized = String(value || '').toLowerCase();
-    if (normalized.includes('wireguard') || normalized === 'wg') return 'WG';
-    if (normalized.includes('mtls') || normalized === 'mutual tls') return 'mTLS';
-    if (normalized.includes('https')) return 'HTTPS';
-    if (normalized.includes('http')) return 'HTTP';
-    if (normalized.includes('dns')) return 'DNS';
-    if (normalized.includes('stage') || normalized.includes('tcp')) return 'TCP';
-    return String(value || '—').toUpperCase();
+  function jobHost(job) {
+    const domains = jobDomains(job);
+    return domains.length ? domains.join(', ') : 'All interfaces';
+  }
+  function protocolLabel(name, protocol = '', profileName = '') {
+    const normalizedName = String(name || '').trim().toLowerCase();
+    const normalizedProtocol = String(protocol || '').trim().toLowerCase();
+    const named = { mtls: 'mTLS', http: 'HTTP', https: 'HTTPS', dns: 'DNS', wg: 'WG', wireguard: 'WG' };
+    if (named[normalizedName]) return named[normalizedName];
+    if (['tcp', 'stage', 'stage-listener'].includes(normalizedName) ||
+        (normalizedProtocol === 'tcp' && String(profileName || '').trim())) return 'TCP stage';
+    if (normalizedProtocol) return normalizedProtocol.toUpperCase();
+    return String(name || '—').toUpperCase();
   }
 
   function errorMarkup(name) {
@@ -280,9 +281,10 @@
       return;
     }
     body.innerHTML = session.jobs.map(job => {
-      const domains = (Array.isArray(job.domains) ? job.domains : []).filter(domain => String(domain || '').trim());
+      const domains = jobDomains(job);
       const name = job.description || job.name || 'Sliver listener';
-      return `<tr><td><span class="lis-protocol" data-no-i18n>${escapeHTML(protocolLabel(job.protocol || job.name))}</span><small data-no-i18n>#${Number(job.id)} · ${escapeHTML(job.name || name)}</small></td><td data-no-i18n title="${escapeHTML(name)}">${escapeHTML(jobHost(job))}</td><td data-no-i18n title="${escapeHTML(domains.join(', '))}">${domains.length ? escapeHTML(domains.join(', ')) : '—'}</td><td data-no-i18n>${Number(job.port) || 0}</td><td data-no-i18n title="${escapeHTML(job.profileName || '')}">${escapeHTML(job.profileName || '—')}</td><td><button class="btn small danger lis-stop" type="button" data-lis-action="stop" data-job-id="${Number(job.id)}" aria-label="Stop job #${Number(job.id)}" title="Stop job #${Number(job.id)}"${session.busy ? ' disabled' : ''}>Stop</button></td></tr>`;
+      const host = jobHost(job);
+      return `<tr><td><span class="lis-protocol" data-no-i18n>${escapeHTML(protocolLabel(job.name, job.protocol, job.profileName))}</span><small data-no-i18n>#${Number(job.id)} · ${escapeHTML(job.name || name)}</small></td><td${domains.length ? ' data-no-i18n' : ''} title="${escapeHTML(host)}">${escapeHTML(host)}</td><td data-no-i18n title="${escapeHTML(domains.join(', '))}">${domains.length ? escapeHTML(domains.join(', ')) : '—'}</td><td data-no-i18n>${Number(job.port) || 0}</td><td data-no-i18n title="${escapeHTML(job.profileName || '')}">${escapeHTML(job.profileName || '—')}</td><td><button class="btn small danger lis-stop" type="button" data-lis-action="stop" data-job-id="${Number(job.id)}" aria-label="Stop job #${Number(job.id)}" title="Stop job #${Number(job.id)}"${session.busy ? ' disabled' : ''}>Stop</button></td></tr>`;
     }).join('');
   }
   function renderEvents(events) {

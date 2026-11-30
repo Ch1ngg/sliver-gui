@@ -149,7 +149,7 @@ test('listeners UI uses unified APIs, script order, scoped styles and complete C
   assert.match(css, /\.lis-workspace/);
   assert.match(css, /@media\(max-width:640px\)/);
   const i18n = fs.readFileSync(path.resolve(__dirname, '../dist/i18n.js'), 'utf8');
-  for (const phrase of ['作业与监听器', '密钥交换和 TCP 通信必须使用不同端口', '请选择 ACME 或证书对，不能同时使用。', '不能同时启用 AES 和 RC4 加密。', '只会停止这些已复核的作业 ID。']) {
+  for (const phrase of ['作业与监听器', '密钥交换和 TCP 通信必须使用不同端口', '请选择 ACME 或证书对，不能同时使用。', '不能同时启用 AES 和 RC4 加密。', '只会停止这些已复核的作业 ID。', '所有接口']) {
     assert.ok(i18n.includes(phrase), phrase);
   }
 });

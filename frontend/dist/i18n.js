@@ -651,6 +651,7 @@ Pivot / 隧道（仅限会话）：
     'Active Sliver jobs': '活动 Sliver 作业',
     'Protocol': '协议',
     'Host': '主机',
+    'All interfaces': '所有接口',
     'Domains': '域名',
     'Port': '端口',
     'Profile': '配置',

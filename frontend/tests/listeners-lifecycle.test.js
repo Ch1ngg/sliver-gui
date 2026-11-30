@@ -382,3 +382,29 @@ test('ACME enable and disable refresh domain and certificate descriptions with A
   assert.equal(harness.document.getElementById('lis-domain').getAttribute('aria-describedby'), 'lis-domain-error');
   assert.equal(harness.document.getElementById('lis-create-form').querySelector('[data-lis-action="choose-certificate"]').disabled, false);
 });
+
+test('real Job names drive protocol labels and host uses domains or All interfaces', async t => {
+  const jobs = [
+    { id: 1, name: 'mtls', protocol: 'tcp', domains: [], host: '192.0.2.1', address: '192.0.2.2:8888' },
+    { id: 2, name: 'http', protocol: 'tcp', domains: [' c2.example.com ', '', 'fallback.example.net'] },
+    { id: 3, name: 'https', protocol: 'tcp', domains: [] },
+    { id: 4, name: 'dns', protocol: 'udp', domains: ['dns.example.com'] },
+    { id: 5, name: 'wg', protocol: 'udp', domains: [] },
+    { id: 6, name: 'wireguard', protocol: 'udp', domains: [] },
+    { id: 7, name: 'tcp', protocol: 'tcp', domains: [] },
+    { id: 8, name: 'stage-listener', protocol: 'tcp', domains: [] },
+    { id: 9, name: 'custom-stage', protocol: 'tcp', profileName: 'full-profile', domains: [] },
+    { id: 10, name: 'custom-c2', protocol: 'tcp', domains: [] },
+    { id: 11, name: 'custom-c2', protocol: 'udp', domains: [] },
+  ];
+  const harness = createHarness(t, { ListJobs: async () => jobs });
+  await ListenersUI.open();
+  const body = harness.document.getElementById('lis-jobs-body').innerHTML;
+  const rows = body.split('</tr>').filter(row => row.includes('data-job-id'));
+  assert.deepEqual(rows.map(row => /lis-protocol" data-no-i18n>([^<]*)</.exec(row)[1]), [
+    'mTLS', 'HTTP', 'HTTPS', 'DNS', 'WG', 'WG', 'TCP stage', 'TCP stage', 'TCP stage', 'TCP', 'UDP',
+  ]);
+  assert.match(rows[0], /<td title="All interfaces">All interfaces<\/td>/);
+  assert.match(rows[1], /c2\.example\.com, fallback\.example\.net/);
+  assert.doesNotMatch(body, /192\.0\.2\.[12]/);
+});
