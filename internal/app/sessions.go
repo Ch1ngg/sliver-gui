@@ -101,10 +101,11 @@ func (a *App) ExecuteCommand(sessionID, command string) ExecResult {
 	}
 	a.audit.log("command", sessionID, command)
 	sessions, _ := client.ListSessions(a.ctx)
-	var sessionOS string
+	var sessionOS, sessionLocale string
 	for _, s := range sessions {
 		if s.ID == sessionID {
 			sessionOS = strings.ToLower(s.OS)
+			sessionLocale = s.Locale
 			break
 		}
 	}
@@ -127,8 +128,8 @@ func (a *App) ExecuteCommand(sessionID, command string) ExecResult {
 		return ExecResult{Error: err.Error()}
 	}
 	return ExecResult{
-		Stdout: string(resp.Stdout),
-		Stderr: string(resp.Stderr),
+		Stdout: decodeText(resp.Stdout, sessionLocale),
+		Stderr: decodeText(resp.Stderr, sessionLocale),
 		Status: resp.Status,
 	}
 }
@@ -149,7 +150,7 @@ func (a *App) RunExecute(sessionID, path string, args []string) ExecResult {
 	if err != nil {
 		return ExecResult{Error: err.Error()}
 	}
-	return ExecResult{Stdout: string(resp.Stdout), Stderr: string(resp.Stderr), Status: resp.Status}
+	return ExecResult{Stdout: decodeText(resp.Stdout), Stderr: decodeText(resp.Stderr), Status: resp.Status}
 }
 
 // ─── Screenshot ──────────────────────────────────────────────────────────────
@@ -713,7 +714,7 @@ func (a *App) ExecuteAssembly(sessionID, localPath, args string) AssemblyResult 
 	if err != nil {
 		return AssemblyResult{Error: err.Error()}
 	}
-	return AssemblyResult{Output: string(resp.Output)}
+	return AssemblyResult{Output: decodeText(resp.Output)}
 }
 
 // Sideload loads and runs a shared library / DLL in a sacrificial process.
@@ -1027,7 +1028,7 @@ func (a *App) ExecuteWindowsAdvanced(sessionID, path string, args []string, useT
 	if err != nil {
 		return ExecResult{Error: err.Error()}
 	}
-	return ExecResult{Stdout: string(resp.Stdout), Stderr: string(resp.Stderr), Status: resp.Status}
+	return ExecResult{Stdout: decodeText(resp.Stdout), Stderr: decodeText(resp.Stderr), Status: resp.Status}
 }
 
 // RegisterWasmExtension uploads and registers a local .wasm module on a session.
@@ -1073,5 +1074,5 @@ func (a *App) ExecWasmExtension(sessionID, name string, args []string) ExecResul
 	if err != nil {
 		return ExecResult{Error: err.Error()}
 	}
-	return ExecResult{Stdout: string(resp.Stdout), Stderr: string(resp.Stderr), Status: resp.ExitCode}
+	return ExecResult{Stdout: decodeText(resp.Stdout), Stderr: decodeText(resp.Stderr), Status: resp.ExitCode}
 }

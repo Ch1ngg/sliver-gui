@@ -7,8 +7,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bishopfox/sliver/protobuf/clientpb"
 	"github.com/bishopfox/sliver/protobuf/commonpb"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"google.golang.org/protobuf/proto"
 )
 
 type App struct {
@@ -294,30 +296,53 @@ func (a *App) startEventStream() {
 				}
 				return
 			}
-			payload := map[string]interface{}{
-				"type": event.EventType,
-				"data": string(event.Data),
-			}
-			if event.Session != nil {
-				payload["session"] = map[string]interface{}{
-					"id":       event.Session.ID,
-					"hostname": event.Session.Hostname,
-					"username": event.Session.Username,
-					"os":       event.Session.OS,
-					"arch":     event.Session.Arch,
-				}
-			}
-			// NOTE: clientpb.Event has no Beacon field in v1.7.3 — beacon
-			// events carry their payload in event.Data (already emitted above).
-			if event.Job != nil {
-				payload["job"] = map[string]interface{}{
-					"id":   event.Job.ID,
-					"name": event.Job.Name,
-				}
-			}
+			payload := eventPayload(event)
 			runtime.EventsEmit(a.ctx, "sliver:event", payload)
 		}
 	}()
+}
+
+func eventPayload(event *clientpb.Event) map[string]interface{} {
+	data := ""
+	if event.EventType != "beacon-registered" {
+		data = decodeText(event.Data)
+	}
+	payload := map[string]interface{}{
+		"type": event.EventType,
+		"data": data,
+	}
+	if event.Session != nil {
+		payload["session"] = map[string]interface{}{
+			"id":       event.Session.ID,
+			"hostname": event.Session.Hostname,
+			"username": event.Session.Username,
+			"os":       event.Session.OS,
+			"arch":     event.Session.Arch,
+			"locale":   event.Session.Locale,
+		}
+	}
+	if event.EventType == "beacon-registered" {
+		// Registration data is protobuf, not display text. Never expose the raw
+		// bytes through the event's human-readable data field.
+		var beacon clientpb.Beacon
+		if err := proto.Unmarshal(event.Data, &beacon); err == nil {
+			payload["session"] = map[string]interface{}{
+				"id":       beacon.ID,
+				"hostname": beacon.Hostname,
+				"username": beacon.Username,
+				"os":       beacon.OS,
+				"arch":     beacon.Arch,
+				"locale":   beacon.Locale,
+			}
+		}
+	}
+	if event.Job != nil {
+		payload["job"] = map[string]interface{}{
+			"id":   event.Job.ID,
+			"name": event.Job.Name,
+		}
+	}
+	return payload
 }
 
 // ─── Version ─────────────────────────────────────────────────────────────────

@@ -73,12 +73,12 @@ func (a *App) executeShellCmd(sessionID, cmd string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out := string(resp.Stdout)
+	out := decodeText(resp.Stdout, sess.Locale)
 	if len(resp.Stderr) > 0 {
 		if out != "" {
 			out += "\n"
 		}
-		out += string(resp.Stderr)
+		out += decodeText(resp.Stderr, sess.Locale)
 	}
 	return out, nil
 }

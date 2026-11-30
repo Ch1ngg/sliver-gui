@@ -74,7 +74,7 @@ func (a *App) RegistryListValues(sessionID, hive, path string) ([]RegistryValue,
 		return nil, err
 	}
 	out := []RegistryValue{}
-	lines := strings.Split(strings.ReplaceAll(string(resp.Stdout), "\r\n", "\n"), "\n")
+	lines := strings.Split(strings.ReplaceAll(decodeText(resp.Stdout), "\r\n", "\n"), "\n")
 	for _, line := range lines {
 		// Value rows are indented; reg.exe separates columns with 4 spaces.
 		if !strings.HasPrefix(line, "    ") {

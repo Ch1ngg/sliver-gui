@@ -371,7 +371,7 @@ func (a *App) RunExtension(sessionID, command string, args []string) (string, er
 	if resp.Response != nil && resp.Response.Err != "" {
 		return "", fmt.Errorf("%s", resp.Response.Err)
 	}
-	return string(resp.Output), nil
+	return decodeText(resp.Output), nil
 }
 
 // registerDependency registers a dependency extension (e.g. coff-loader) and

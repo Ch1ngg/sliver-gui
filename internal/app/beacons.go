@@ -120,11 +120,12 @@ func (a *App) ExecuteBeaconCommand(beaconID, command string) BeaconTaskResult {
 
 	// Determine OS for shell path selection.
 	beacons, _ := client.RPC.GetBeacons(a.ctx, &commonpb.Empty{})
-	var beaconOS string
+	var beaconOS, beaconLocale string
 	if beacons != nil {
 		for _, b := range beacons.Beacons {
 			if b.ID == beaconID {
 				beaconOS = strings.ToLower(b.OS)
+				beaconLocale = b.Locale
 				break
 			}
 		}
@@ -154,19 +155,19 @@ func (a *App) ExecuteBeaconCommand(beaconID, command string) BeaconTaskResult {
 	// resp.Response. We need to poll for the task result.
 	if resp.Response != nil && resp.Response.TaskID != "" {
 		taskID := resp.Response.TaskID
-		return a.pollBeaconTask(beaconID, taskID)
+		return a.pollBeaconTask(beaconID, taskID, beaconLocale)
 	}
 
 	// If the response came back directly (shouldn't happen for beacons, but handle it)
 	return BeaconTaskResult{
 		Status: "completed",
-		Stdout: string(resp.Stdout),
-		Stderr: string(resp.Stderr),
+		Stdout: decodeText(resp.Stdout, beaconLocale),
+		Stderr: decodeText(resp.Stderr, beaconLocale),
 	}
 }
 
 // pollBeaconTask waits for a beacon task to complete, polling every 2 seconds up to 5 minutes.
-func (a *App) pollBeaconTask(beaconID, taskID string) BeaconTaskResult {
+func (a *App) pollBeaconTask(beaconID, taskID string, localeHint ...string) BeaconTaskResult {
 	if taskID == "" {
 		return BeaconTaskResult{Status: "pending", TaskID: "", Error: "task queued — will execute on next beacon check-in"}
 	}
@@ -187,7 +188,7 @@ func (a *App) pollBeaconTask(beaconID, taskID string) BeaconTaskResult {
 			if t.ID == taskID {
 				if t.State == "completed" {
 					// Try to unmarshal the response as an Execute response
-					stdout, stderr := parseExecuteResponse(t.Response)
+					stdout, stderr := parseExecuteResponse(t.Response, localeHint...)
 					return BeaconTaskResult{
 						TaskID: taskID,
 						Status: "completed",
@@ -215,18 +216,18 @@ func (a *App) pollBeaconTask(beaconID, taskID string) BeaconTaskResult {
 }
 
 // parseExecuteResponse tries to extract stdout/stderr from a serialized Execute
-// protobuf response. Falls back to raw string if parsing fails.
-func parseExecuteResponse(data []byte) (stdout, stderr string) {
+// protobuf response. Falls back to decoding the response as command text.
+func parseExecuteResponse(data []byte, localeHint ...string) (stdout, stderr string) {
 	if len(data) == 0 {
 		return "(no output)", ""
 	}
 	// Try protobuf unmarshal using proto.Unmarshal
 	var execResp sliverpb.Execute
 	if err := proto.Unmarshal(data, &execResp); err == nil {
-		return string(execResp.Stdout), string(execResp.Stderr)
+		return decodeText(execResp.Stdout, localeHint...), decodeText(execResp.Stderr, localeHint...)
 	}
-	// Fallback: return raw bytes as string
-	return string(data), ""
+	// Fallback: decode the raw bytes as command text.
+	return decodeText(data, localeHint...), ""
 }
 
 // ExecuteBeaconCommandAsync queues a command on a beacon and polls for the result
@@ -239,11 +240,12 @@ func (a *App) ExecuteBeaconCommandAsync(beaconID, command string) BeaconTaskResu
 	}
 
 	beacons, _ := client.RPC.GetBeacons(a.ctx, &commonpb.Empty{})
-	var beaconOS string
+	var beaconOS, beaconLocale string
 	if beacons != nil {
 		for _, b := range beacons.Beacons {
 			if b.ID == beaconID {
 				beaconOS = strings.ToLower(b.OS)
+				beaconLocale = b.Locale
 				break
 			}
 		}
@@ -284,8 +286,8 @@ func (a *App) ExecuteBeaconCommandAsync(beaconID, command string) BeaconTaskResu
 	if resp.Stdout != nil || resp.Stderr != nil {
 		return BeaconTaskResult{
 			Status: "completed",
-			Stdout: string(resp.Stdout),
-			Stderr: string(resp.Stderr),
+			Stdout: decodeText(resp.Stdout, beaconLocale),
+			Stderr: decodeText(resp.Stderr, beaconLocale),
 		}
 	}
 
@@ -330,7 +332,7 @@ func (a *App) GetBeaconTasks(beaconID string) ([]BeaconTaskView, error) {
 				response += "\n[stderr] " + stderr
 			}
 		} else if len(t.Response) > 0 {
-			response = string(t.Response)
+			response = decodeText(t.Response)
 		}
 		out = append(out, BeaconTaskView{
 			ID:          t.ID,

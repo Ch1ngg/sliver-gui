@@ -140,7 +140,7 @@ func (a *App) ReadRemoteFile(sessionID, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return string(data), nil
+	return decodeText(data), nil
 }
 
 func (a *App) RemoveFile(sessionID, path string) error {
