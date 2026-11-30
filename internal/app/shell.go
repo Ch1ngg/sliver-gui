@@ -25,6 +25,7 @@ import (
 type shellHandle struct {
 	tunnelID  uint64
 	sessionID string
+	locale    string
 	stream    rpcpb.SliverRPC_TunnelDataClient
 	cancel    context.CancelFunc
 	seq       uint64
@@ -55,6 +56,18 @@ func (a *App) StartInteractiveShell(sessionID, shellPath string, enablePTY bool)
 
 	ctx, cancel := context.WithCancel(a.ctx)
 
+	// The target session's locale, not the operator UI language, determines the
+	// streaming decoder used by the frontend. Missing metadata safely uses UTF-8.
+	var targetLocale string
+	if sessions, listErr := client.ListSessions(ctx); listErr == nil {
+		for _, session := range sessions {
+			if session.GetID() == sessionID {
+				targetLocale = session.GetLocale()
+				break
+			}
+		}
+	}
+
 	rpcTunnel, err := client.RPC.CreateTunnel(ctx, &sliverpb.Tunnel{SessionID: sessionID})
 	if err != nil {
 		cancel()
@@ -68,7 +81,7 @@ func (a *App) StartInteractiveShell(sessionID, shellPath string, enablePTY bool)
 		return "", err
 	}
 
-	h := &shellHandle{tunnelID: tunnelID, sessionID: sessionID, stream: stream, cancel: cancel}
+	h := &shellHandle{tunnelID: tunnelID, sessionID: sessionID, locale: targetLocale, stream: stream, cancel: cancel}
 
 	// Bind the tunnel with an initial (empty) frame, then ask the implant to
 	// start the shell attached to this tunnel.
@@ -118,6 +131,18 @@ func (a *App) StartInteractiveShell(sessionID, shellPath string, enablePTY bool)
 	}()
 
 	return fmt.Sprintf("%d", tunnelID), nil
+}
+
+// InteractiveShellEncoding returns the WHATWG encoding for a shell tunnel.
+// Unknown tunnels and sessions without locale metadata default to UTF-8.
+func (a *App) InteractiveShellEncoding(tunnelID string) string {
+	a.advMu.Lock()
+	h := a.shells[tunnelID]
+	a.advMu.Unlock()
+	if h == nil {
+		return "utf-8"
+	}
+	return localeToEncoding(h.locale)
 }
 
 // SendShellData forwards operator keystrokes (base64-encoded) to the shell.

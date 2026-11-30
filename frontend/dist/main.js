@@ -238,6 +238,7 @@ document.getElementById('disconnect-btn').addEventListener('click', async () => 
   clearInterval(pollTimer);
   if (window.runtime) { window.runtime.EventsOff('sliver:event'); window.runtime.EventsOff('sliver:disconnected'); }
   await App().Disconnect();
+  for (const tunnelID of [...shellDecoders.keys()]) flushShellDecoder(tunnelID);
   document.getElementById('app-shell').classList.add('hidden');
   document.getElementById('connect-overlay').classList.remove('hidden');
   document.getElementById('connect-btn').textContent = 'Connect'; document.getElementById('connect-btn').disabled = true;
@@ -258,6 +259,22 @@ document.getElementById('disconnect-btn').addEventListener('click', async () => 
 });
 
 // ── Event Stream ───────────────────────────────────────────────────────────
+// Raw event payloads are not necessarily text. Keep ordinary printable UTF-8
+// messages, but never render protobuf/binary bytes as mojibake.
+const binaryEventLabel = '[binary event data]';
+const eventUTF8Encoder = new TextEncoder();
+const eventUTF8Decoder = new TextDecoder('utf-8', { fatal: true });
+function safeEventText(data) {
+  if (data == null || data === '') return '';
+  if (typeof data !== 'string' || data.includes('\ufffd')) return binaryEventLabel;
+  try {
+    // Reject lone surrogates; TextEncoder would otherwise silently replace them.
+    if (eventUTF8Decoder.decode(eventUTF8Encoder.encode(data)) !== data) return binaryEventLabel;
+  } catch (e) { return binaryEventLabel; }
+  // Preserve normal whitespace, but reject NUL/C0/C1 controls and noncharacters.
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufffe\uffff]/.test(data)) return binaryEventLabel;
+  return data;
+}
 function wireEventStream() {
   if (!window.runtime) return;
   window.runtime.EventsOff('sliver:event'); window.runtime.EventsOff('sliver:disconnected');
@@ -267,11 +284,17 @@ function wireEventStream() {
     if (ev.type && ev.type.includes('session')) refreshAgents();
     if (ev.type && ev.type.includes('beacon')) refreshAgents();
     if (ev.type === 'session-connected' || ev.type === 'session-opened') toast('ok', `New session: ${ev.session?.hostname||''}`);
-    if (ev.type === 'beacon-registered') toast('info', `Beacon registered: ${ev.session?.hostname||ev.data||''}`);
+    if (ev.type === 'beacon-registered') {
+      const hostname = ev.session?.hostname;
+      toast('info', hostname ? `Beacon registered: ${hostname}` : 'Beacon registered');
+    }
   });
 }
 function logEvent(ev) {
-  eventLog.unshift({ time: new Date().toLocaleTimeString(), type: ev.type||'unknown', detail: ev.session ? `${ev.session.hostname} (${ev.session.os}) ${ev.session.username||''}` : (ev.data||'') });
+  const detail = ev.session
+    ? `${ev.session.hostname} (${ev.session.os}) ${ev.session.username||''}`
+    : safeEventText(ev.data);
+  eventLog.unshift({ time: new Date().toLocaleTimeString(), type: ev.type||'unknown', detail });
   if (eventLog.length > EVENT_MAX) eventLog.length = EVENT_MAX;
   renderEventsList(); // live-update any open/pinned event views
 }
@@ -1057,6 +1080,7 @@ function closeTab(id) {
   const t = openTabs[id];
   // Tear down an interactive shell's tunnel + event listeners on close.
   if (t && t.kind === 'shell') {
+    flushShellDecoder(t.tid);
     App().StopInteractiveShell(t.tid).catch(()=>{});
     if (window.runtime) { window.runtime.EventsOff(t.evtOut); window.runtime.EventsOff(t.evtClose); }
   }
@@ -1846,6 +1870,28 @@ function appendOut(id, text, cls, raw = false) {
 }
 
 // ── Interactive shell (real-time PTY over a tunnel) ─────────────────────────
+// Each tunnel owns one streaming decoder so split multibyte characters survive
+// chunk boundaries. Operator input remains UTF-8 in encodeB64 below.
+const shellDecoders = new Map();
+function base64ToBytes(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+function createShellDecoder(encoding) {
+  try { return new TextDecoder(encoding || 'utf-8'); }
+  catch (e) { return new TextDecoder('utf-8'); }
+}
+function decodeShellData(tunnelID, b64) {
+  const decoder = shellDecoders.get(tunnelID);
+  return decoder ? decoder.decode(base64ToBytes(b64), { stream: true }) : '';
+}
+function flushShellDecoder(tunnelID) {
+  const decoder = shellDecoders.get(tunnelID);
+  shellDecoders.delete(tunnelID);
+  return decoder ? decoder.decode() : '';
+}
 // Opens as a pinned docked tab (named by machine), like the per-agent console
 // and server console — not a floating popup.
 async function openInteractiveShell(agentId, obj) {
@@ -1859,6 +1905,10 @@ async function openInteractiveShell(agentId, obj) {
   }
 
   const dockId = `shell-${tid}`;
+  let encoding = 'utf-8';
+  try { encoding = await App().InteractiveShellEncoding(tid) || 'utf-8'; }
+  catch (e) { /* older backends and closed tunnels use the UTF-8 default */ }
+  shellDecoders.set(tid, createShellDecoder(encoding));
   const evtOut = `sliver:shell:${tid}`, evtClose = `sliver:shell-closed:${tid}`;
   // Register as a shell tab so closeTab() can tear the tunnel down.
   openTabs[dockId] = { kind: 'shell', tid, evtOut, evtClose };
@@ -1891,8 +1941,14 @@ async function openInteractiveShell(agentId, obj) {
     }
     outEl.scrollTop = outEl.scrollHeight;
   };
-  const onData = b64 => { try { append(decodeB64(b64), true); } catch(e){} };
-  const onClose = () => { append('\n[*] shell closed\n'); if (inEl) inEl.disabled = true; if (window.runtime){ window.runtime.EventsOff(evtOut); window.runtime.EventsOff(evtClose); } };
+  const onData = b64 => { try { const text = decodeShellData(tid, b64); if (text) append(text, true); } catch(e){} };
+  const onClose = () => {
+    const flushed = flushShellDecoder(tid);
+    if (flushed) append(flushed, true);
+    append('\n[*] shell closed\n');
+    if (inEl) inEl.disabled = true;
+    if (window.runtime){ window.runtime.EventsOff(evtOut); window.runtime.EventsOff(evtClose); }
+  };
   if (window.runtime) { window.runtime.EventsOn(evtOut, onData); window.runtime.EventsOn(evtClose, onClose); }
   if (inEl) {
     inEl.addEventListener('keydown', async e => {
@@ -1905,9 +1961,8 @@ async function openInteractiveShell(agentId, obj) {
   activateTab(dockId);
   setTimeout(() => inEl && inEl.focus(), 30);
 }
-// UTF-8 safe base64 helpers for shell I/O.
+// UTF-8 base64 helper for operator shell input.
 function encodeB64(str){ return btoa(unescape(encodeURIComponent(str))); }
-function decodeB64(b64){ return decodeURIComponent(escape(atob(b64))); }
 
 // ── Toolbar nav (views in bottom panel for non-agent views) ────────────────
 document.querySelectorAll('.tb-btn').forEach(btn => {
