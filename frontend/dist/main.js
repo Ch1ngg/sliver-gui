@@ -1937,7 +1937,9 @@ document.querySelectorAll('.tb-btn').forEach(btn => {
 // render in a centered modal window rather than the cramped bottom console.
 function openViewPanel(id, title, content) {
   document.getElementById('modal-title').textContent = title;
-  document.getElementById('modal-body').innerHTML = content;
+  const body = document.getElementById('modal-body');
+  body.classList.remove('gen-modal-body');
+  body.innerHTML = content;
   document.getElementById('modal-overlay').classList.remove('hidden');
 }
 function hideModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
@@ -2820,24 +2822,10 @@ function pinProfiles() {
   activateTab(id);
   refreshProfilesList();
 }
-// genFromProfile pre-fills the Generate form from a saved profile.
+// genFromProfile pre-fills the complete Generate form from a saved profile.
 function genFromProfile(p) {
   closeTab('_generate');
-  openGeneratePanel();
-  setTimeout(() => {
-    const f = document.getElementById('gen-form'); if (!f) return;
-    if (p.goos) f.goos.value = p.goos;
-    if (p.goarch) f.goarch.value = p.goarch;
-    if (p.format) f.format.value = p.format;
-    if (p.c2Url) f.c2Url.value = p.c2Url;
-    f.debug.checked = !!p.debug;
-    if (p.beacon) {
-      f.beacon.checked = true;
-      document.getElementById('gbeacon-opts').style.display = 'flex';
-      if (f.interval) f.interval.value = p.interval || 60;
-      if (f.jitter) f.jitter.value = p.jitter || 0;
-    }
-  }, 30);
+  openGeneratePanel(p);
 }
 
 function openListenersPanel() {
@@ -2880,65 +2868,8 @@ async function refreshListenerList() {
   el.innerHTML = jobs.map(j => `<div style="padding:4px 0;font-size:12.5px;display:flex;justify-content:space-between;border-bottom:1px solid var(--border)"><span data-no-i18n>${esc(j.name)} (${esc(j.protocol)} :${j.port})</span><button class="btn small danger" onclick="App().KillJob(${j.id}).then(refreshListenerList)">Kill</button></div>`).join('');
 }
 
-function openGeneratePanel() {
-  const content = `<form id="gen-form" class="gen-form">
-    <div class="gen-row">
-      <div class="gen-field"><label>Name (optional)</label><input name="name" placeholder="auto"/></div>
-      <div class="gen-field"><label>Format</label><select name="format"><option value="exe">Executable</option><option value="shared">Shared Lib</option><option value="service">Service</option><option value="shellcode">Shellcode</option></select></div>
-    </div>
-    <div class="gen-row">
-      <div class="gen-field"><label>OS</label><select name="goos"><option value="windows">Windows</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></div>
-      <div class="gen-field"><label>Arch</label><select name="goarch"><option value="amd64">amd64</option><option value="386">386</option><option value="arm64">arm64</option></select></div>
-    </div>
-    <div class="gen-row"><div class="gen-field" style="flex:2"><label>From Listener</label><select id="gen-listener"><option value="">- select an active listener -</option></select></div></div>
-    <div class="gen-row"><div class="gen-field" style="flex:2"><label>C2 URL</label><input name="c2Url" placeholder="mtls://ip:port or https://ip:port" required/></div></div>
-    <div class="gen-row">
-      <label class="check-label"><input type="checkbox" name="debug"/> Debug</label>
-      <label class="check-label"><input type="checkbox" name="beacon" id="gbeacon"/> Beacon mode</label>
-    </div>
-    <div class="gen-row" id="gbeacon-opts" style="display:none">
-      <div class="gen-field"><label>Interval (s)</label><input name="interval" type="number" value="60"/></div>
-      <div class="gen-field"><label>Jitter (s)</label><input name="jitter" type="number" value="30"/></div>
-    </div>
-    <button type="submit" class="btn accent">Generate</button>
-    <div id="gen-status" class="gen-status" style="display:none"><div class="spinner"></div><span>Building...</span></div>
-    <div id="gen-result" class="result-box"></div>
-  </form>`;
-  openViewPanel('_generate', 'Generate', content);
-  setTimeout(async () => {
-    document.getElementById('gbeacon')?.addEventListener('change', function() {
-      document.getElementById('gbeacon-opts').style.display = this.checked ? 'flex' : 'none';
-    });
-    // Populate "From Listener" dropdown; auto-fill C2 URL from the first one.
-    const sel = document.getElementById('gen-listener');
-    const c2 = document.querySelector('#gen-form [name="c2Url"]');
-    const urls = await App().ListenerC2Options().catch(() => []);
-    if (sel) {
-      sel.innerHTML = urls.length
-        ? '<option value="">- select an active listener -</option>' + urls.map(u => `<option value="${esc(u)}" data-no-i18n>${esc(u)}</option>`).join('')
-        : '<option value="">- no active listeners -</option>';
-      if (urls.length && c2 && !c2.value.trim()) { sel.value = urls[0]; c2.value = urls[0]; }
-      sel.addEventListener('change', () => { if (sel.value && c2) c2.value = sel.value; });
-    }
-    document.getElementById('gen-form')?.addEventListener('submit', async e => {
-      e.preventDefault(); const f = e.target;
-      const req = { name:f.name.value, goos:f.goos.value, goarch:f.goarch.value, format:f.format.value, c2Url:f.c2Url.value, debug:f.debug.checked, beacon:f.beacon.checked, interval:parseInt(f.interval?.value)||60, jitter:parseInt(f.jitter?.value)||0 };
-      document.getElementById('gen-status').style.display = 'flex';
-      document.getElementById('gen-result').textContent = '';
-      const r = await App().GenerateImplant(req).catch(e => ({error:String(e)}));
-      document.getElementById('gen-status').style.display = 'none';
-      const res = document.getElementById('gen-result');
-      if (r.error) {
-        res.textContent = `[ERROR] ${r.error}`;
-        res.style.color = 'var(--accent)';
-      } else {
-        res.style.color = 'var(--ok)';
-        res.innerHTML = `<span>[OK] Build created: ${esc(r.name || r.file)}</span> <button class="btn small" style="margin-left:10px" onclick="buildRegen('${esc(r.name || r.file)}')">⬇ Save to disk</button>`;
-        // Auto-trigger the native save dialog immediately
-        buildRegen(r.name || r.file);
-      }
-    });
-  }, 0);
+function openGeneratePanel(prefill) {
+  return window.GenerateUI.open(prefill);
 }
 // ── Command palette (Ctrl+K) ─────────────────────────────────────────────────
 let paletteItems = [], paletteSel = 0;
