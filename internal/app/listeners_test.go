@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -314,8 +315,9 @@ func TestListJobsAndStopJobsUseExactFieldsAndIDs(t *testing.T) {
 
 func TestCertificatePairNativeSelectionValidationAndSingleUse(t *testing.T) {
 	certPEM, keyPEM := makeCertificatePair(t)
-	otherCert, otherKey := makeCertificatePair(t)
-	_ = otherCert
+	expectedCert := bytes.Clone(certPEM)
+	expectedKey := bytes.Clone(keyPEM)
+	_, otherKey := makeCertificatePair(t)
 	dir := t.TempDir()
 	certPath := filepath.Join(dir, "listener-cert.pem")
 	keyPath := filepath.Join(dir, "listener-key.pem")
@@ -359,7 +361,7 @@ func TestCertificatePairNativeSelectionValidationAndSingleUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Job.ID != 15 || string(rpc.httpsCert) != string(certPEM) || string(rpc.httpsKey) != string(keyPEM) {
+	if result.Job.ID != 15 || !bytes.Equal(rpc.httpsCert, expectedCert) || !bytes.Equal(rpc.httpsKey, expectedKey) {
 		t.Fatalf("HTTPS certificate mapping failed: %+v", rpc.httpReq)
 	}
 	if !allZero(pair.cert) || !allZero(pair.key) || !allZero(rpc.httpsCertAlias) || !allZero(rpc.httpsKeyAlias) {
@@ -372,8 +374,8 @@ func TestCertificatePairNativeSelectionValidationAndSingleUse(t *testing.T) {
 		t.Fatalf("HTTPS RPC calls = %d, want 1", rpc.calls)
 	}
 
-	invalidCert := append([]byte(nil), certPEM...)
-	invalidKey := append([]byte(nil), otherKey...)
+	invalidCert := bytes.Clone(expectedCert)
+	invalidKey := bytes.Clone(otherKey)
 	if _, err := app.storeCertificatePair(invalidCert, invalidKey, "cert", "key", time.Minute); err == nil {
 		t.Fatal("mismatched certificate and key were accepted")
 	}
