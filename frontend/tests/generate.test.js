@@ -136,6 +136,62 @@ test('validation rejects invalid timing, target, exports, and C2 values', () => 
   assert.equal(errors.format, undefined);
 });
 
+test('listener canonicalization applies backend default ports and HTTP rules', () => {
+  const equivalents = [
+    ['mtls://host.example', 'mtls://HOST.example:8888'],
+    ['wg://host.example', 'wireguard://HOST.example:53'],
+    ['tcppivot://host.example', 'tcp-pivot://HOST.example:9898'],
+    ['http://host.example/', 'http://HOST.example:80'],
+    ['https://host.example/', 'https://HOST.example:443'],
+    ['dns://host.example', 'dns://HOST.example'],
+  ];
+  for (const [left, right] of equivalents) {
+    assert.equal(GenerateUI.canonicalEndpoint(left), GenerateUI.canonicalEndpoint(right));
+    assert.equal(GenerateUI.appendListenerEndpoint(left, right).added, false);
+  }
+});
+
+test('validation enforces uint32 and signed int64 nanosecond boundaries', () => {
+  const state = GenerateUI.defaults();
+  state.maxConnectionErrors = 4294967295;
+  state.reconnectSeconds = 9223372036;
+  state.pollTimeoutSeconds = 9223372036;
+  state.beacon = true;
+  state.interval = 9223372036;
+  state.jitter = 9223372036;
+  assert.deepEqual(GenerateUI.validate(state, targets), {});
+  state.maxConnectionErrors = 4294967296;
+  assert.ok(GenerateUI.validate(state, targets).maxConnectionErrors);
+  state.maxConnectionErrors = 1000;
+  for (const key of ['reconnectSeconds', 'pollTimeoutSeconds', 'interval', 'jitter']) {
+    const previous = state[key];
+    state[key] = 9223372037;
+    assert.ok(GenerateUI.validate(state, targets)[key], key);
+    state[key] = previous;
+  }
+  state.format = 'shellcode';
+  state.shellcode.originalEntryPoint = 4294967295;
+  assert.deepEqual(GenerateUI.validate(state, targets), {});
+  state.shellcode.originalEntryPoint = 4294967296;
+  assert.ok(GenerateUI.validate(state, targets).shellcode);
+});
+
+test('busy and build result text have complete Chinese localization', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../dist/i18n.js'), 'utf8');
+  assert.match(source, /'Building…': '正在构建…'/);
+  assert.match(source, /\[OK\] Build created:.*\[OK\] 构建已创建/);
+  const generate = fs.readFileSync(path.resolve(__dirname, '../dist/generate.js'), 'utf8');
+  assert.match(generate, /\[OK\] Build created: \$\{escapeHTML\(name\)\}/);
+});
+
+test('field descriptions and live errors are programmatically associated', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../dist/generate.js'), 'utf8');
+  assert.match(source, /aria-describedby=\\?"\$\{describedBy\}/);
+  assert.match(source, /role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(source, /id="gen-c2Url-description"[^>]*>One URL/);
+  assert.match(source, /aria-describedby="gen-c2Url-description gen-c2Url-error"/);
+});
+
 test('classic scripts load GenerateUI before main delegation', () => {
   const root = path.resolve(__dirname, '../dist');
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

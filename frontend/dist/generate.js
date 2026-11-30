@@ -79,6 +79,8 @@
       url.protocol = url.protocol.toLowerCase();
       url.hostname = url.hostname.toLowerCase();
       if ((url.protocol === 'http:' && url.port === '80') || (url.protocol === 'https:' && url.port === '443')) url.port = '';
+      const defaultPorts = { 'mtls:': '8888', 'wg:': '53', 'tcppivot:': '9898' };
+      if (defaultPorts[url.protocol] && !url.port) url.port = defaultPorts[url.protocol];
       return url.toString().replace(/\/$/, url.protocol === 'http:' || url.protocol === 'https:' ? '/' : '');
     } catch (_) { return endpoint.toLowerCase(); }
   }
@@ -109,11 +111,16 @@
       }
     }
     const whole = key => Number.isSafeInteger(Number(input[key])) && Number(input[key]) >= 0;
-    ['reconnectSeconds', 'pollTimeoutSeconds', 'maxConnectionErrors'].forEach(key => { if (!whole(key)) errors[key] = 'Enter a non-negative whole number'; });
+    const validSeconds = key => whole(key) && Number(input[key]) <= 9223372036;
+    ['reconnectSeconds', 'pollTimeoutSeconds'].forEach(key => {
+      if (!validSeconds(key)) errors[key] = 'Seconds must be a whole number between 0 and 9223372036';
+    });
+    if (!whole('maxConnectionErrors') || Number(input.maxConnectionErrors) > 4294967295) errors.maxConnectionErrors = 'Maximum connection errors must be between 0 and 4294967295';
     ['wgKeyExchangePort', 'wgTcpCommsPort'].forEach(key => { if (!Number.isInteger(Number(input[key])) || Number(input[key]) < 1 || Number(input[key]) > 65535) errors[key] = 'Port must be between 1 and 65535'; });
     if (input.beacon) {
-      if (!whole('interval') || Number(input.interval) < 5) errors.interval = 'Beacon interval must be at least 5 seconds';
-      if (!whole('jitter')) errors.jitter = 'Beacon jitter must be a non-negative whole number';
+      if (!validSeconds('interval')) errors.interval = 'Seconds must be a whole number between 0 and 9223372036';
+      else if (Number(input.interval) < 5) errors.interval = 'Beacon interval must be at least 5 seconds';
+      if (!validSeconds('jitter')) errors.jitter = 'Seconds must be a whole number between 0 and 9223372036';
       else if (Number(input.jitter) > Number(input.interval)) errors.jitter = 'Beacon jitter cannot exceed the beacon interval';
     }
     if (input.format === 'service' && input.goos !== 'windows') errors.format = 'Service output is supported only for Windows targets';
@@ -151,18 +158,25 @@
   }
 
   let active = null;
+  function describedBy(name, hasDescription, additional = '') {
+    return `${hasDescription ? `gen-${name}-description ` : ''}gen-${name}-error${additional ? ` ${additional}` : ''}`;
+  }
+  function errorMarkup(name) {
+    return `<p id="gen-${name}-error" class="gen-error" data-gen-error="${name}" role="status" aria-live="polite" aria-atomic="true"></p>`;
+  }
   function field(label, name, options = {}) {
     const type = options.type || 'text';
-    const description = options.description ? `<small>${options.description}</small>` : '';
+    const description = options.description ? `<small id="gen-${name}-description">${options.description}</small>` : '';
     const placeholder = options.placeholder ? ` placeholder="${escapeHTML(options.placeholder)}"` : '';
     const extra = `${options.min != null ? ` min="${options.min}"` : ''}${options.max != null ? ` max="${options.max}"` : ''}`;
-    return `<div class="gen-field" data-gen-field="${name}"><label for="gen-${name}">${label}</label><input id="gen-${name}" name="${name}" type="${type}"${placeholder}${extra}/>${description}<p class="gen-error" data-gen-error="${name}"></p></div>`;
+    const describedBy = `${options.description ? `gen-${name}-description ` : ''}gen-${name}-error${options.additionalDescribedBy ? ` ${options.additionalDescribedBy}` : ''}`;
+    return `<div class="gen-field" data-gen-field="${name}"><label for="gen-${name}">${label}</label><input id="gen-${name}" name="${name}" type="${type}"${placeholder}${extra} aria-describedby="${describedBy}"/>${description}${errorMarkup(name)}</div>`;
   }
   function selectField(label, name, options, description = '') {
-    return `<div class="gen-field" data-gen-field="${name}"><label for="gen-${name}">${label}</label><select id="gen-${name}" name="${name}">${options.map(o => `<option value="${escapeHTML(o[0])}">${escapeHTML(o[1])}</option>`).join('')}</select>${description ? `<small>${description}</small>` : ''}<p class="gen-error" data-gen-error="${name}"></p></div>`;
+    return `<div class="gen-field" data-gen-field="${name}"><label for="gen-${name}">${label}</label><select id="gen-${name}" name="${name}" aria-describedby="${describedBy(name, !!description)}">${options.map(o => `<option value="${escapeHTML(o[0])}">${escapeHTML(o[1])}</option>`).join('')}</select>${description ? `<small id="gen-${name}-description">${description}</small>` : ''}${errorMarkup(name)}</div>`;
   }
   function toggle(label, name, description) {
-    return `<label class="gen-toggle" for="gen-${name}"><span><strong>${label}</strong><small>${description}</small></span><input id="gen-${name}" name="${name}" type="checkbox" role="switch"/></label>`;
+    return `<label class="gen-toggle" for="gen-${name}"><span><strong>${label}</strong><small id="gen-${name}-description">${description}</small></span><input id="gen-${name}" name="${name}" type="checkbox" role="switch" aria-describedby="gen-${name}-description"/></label>`;
   }
   function markup() {
     return `<form id="gen-form" class="gen-page" novalidate>
@@ -173,29 +187,46 @@
           <div class="gen-grid">${field('Build name', 'name', { placeholder: 'Random if left blank', description: 'Letters, numbers, dots, dashes, and underscores.' })}${selectField('Implant type', 'beacon', [['session', 'Interactive session'], ['beacon', 'Asynchronous beacon']])}${selectField('Operating system', 'goos', [])}${selectField('Architecture', 'goarch', [])}${selectField('Output format', 'format', [])}${field('Template', 'templateName', { placeholder: 'sliver' })}</div>
         </section>
         <section class="gen-card" aria-labelledby="gen-c2-title"><div class="gen-card-head"><span class="gen-section-icon">◎</span><div><h2 id="gen-c2-title">Command and control</h2><p>Endpoints are attempted in the listed order unless a strategy is selected.</p></div></div>
-          <div class="gen-field"><div class="gen-label-action"><label for="gen-c2Url">C2 endpoints</label><select id="gen-listener" aria-label="Add listener"><option value="">Add listener…</option></select></div><textarea id="gen-c2Url" name="c2Url" rows="3" data-no-i18n placeholder="mtls://team.example:8888&#10;https://fallback.example"></textarea><small>One URL per line or comma-separated. Endpoints without a scheme default to mTLS.</small><p class="gen-error" data-gen-error="c2Url"></p></div>
-          <div class="gen-grid gen-grid-three">${selectField('Connection strategy', 'connectionStrategy', [['', 'Sequential'], ['s', 'Random start'], ['r', 'Random'], ['rd', 'Random domain']], 'Sequential is the deterministic default.')}${field('Reconnect delay (seconds)', 'reconnectSeconds', { type: 'number', min: 0 })}${field('Poll timeout (seconds)', 'pollTimeoutSeconds', { type: 'number', min: 0 })}</div>
-          <div id="gen-beacon-options" class="gen-grid" hidden>${field('Beacon interval (seconds)', 'interval', { type: 'number', min: 5 })}${field('Beacon jitter (seconds)', 'jitter', { type: 'number', min: 0 })}</div>
+          <div class="gen-field"><div class="gen-label-action"><label for="gen-c2Url">C2 endpoints</label><select id="gen-listener" aria-label="Add listener"><option value="">Add listener…</option></select></div><textarea id="gen-c2Url" name="c2Url" rows="3" data-no-i18n placeholder="mtls://team.example:8888&#10;https://fallback.example" aria-describedby="gen-c2Url-description gen-c2Url-error"></textarea><small id="gen-c2Url-description">One URL per line or comma-separated. Endpoints without a scheme default to mTLS.</small><p id="gen-c2Url-error" class="gen-error" data-gen-error="c2Url" role="status" aria-live="polite" aria-atomic="true"></p></div>
+          <div class="gen-grid gen-grid-three">${selectField('Connection strategy', 'connectionStrategy', [['', 'Sequential'], ['s', 'Random start'], ['r', 'Random'], ['rd', 'Random domain']], 'Sequential is the deterministic default.')}${field('Reconnect delay (seconds)', 'reconnectSeconds', { type: 'number', min: 0, max: 9223372036 })}${field('Poll timeout (seconds)', 'pollTimeoutSeconds', { type: 'number', min: 0, max: 9223372036 })}</div>
+          <div id="gen-beacon-options" class="gen-grid" hidden>${field('Beacon interval (seconds)', 'interval', { type: 'number', min: 5, max: 9223372036 })}${field('Beacon jitter (seconds)', 'jitter', { type: 'number', min: 0, max: 9223372036 })}</div>
         </section>
-        <details class="gen-advanced"><summary><span>🛡 <span>Build hardening</span></span><span class="gen-chevron">›</span></summary><div class="gen-advanced-content"><div class="gen-toggle-grid">${toggle('Obfuscate symbols', 'obfuscateSymbols', 'Randomize identifiers in the generated source.')}${toggle('Pure Go networking', 'netGo', 'Prefer the portable Go resolver and networking stack.')}${toggle('Evasion', 'evasion', 'Enable target-specific defensive evasion at compile time.')}${toggle('Debug build', 'debug', 'Retain diagnostic information and verbose runtime logging.')}${toggle('Run at load', 'runAtLoad', 'Invoke shared-library entry behavior when the module loads.')}</div><div class="gen-grid">${field('Maximum connection errors', 'maxConnectionErrors', { type: 'number', min: 0 })}${field('Exported symbols', 'exports', { placeholder: 'SymbolOne, SymbolTwo', description: 'Comma-separated; shared libraries and archives only.' })}${field('HTTP C2 profile', 'httpC2Profile', { placeholder: 'default' })}<div class="gen-field"><label for="gen-canaryDomains">Canary domains</label><textarea id="gen-canaryDomains" name="canaryDomains" rows="3" data-no-i18n placeholder="example.net"></textarea><small>One domain per line or comma-separated.</small></div>${field('WireGuard peer IP', 'wgPeerTunIp', { placeholder: 'Assigned automatically' })}${field('WG key exchange port', 'wgKeyExchangePort', { type: 'number', min: 1, max: 65535 })}${field('WG TCP comms port', 'wgTcpCommsPort', { type: 'number', min: 1, max: 65535 })}</div></div></details>
+        <details class="gen-advanced"><summary><span>🛡 <span>Build hardening</span></span><span class="gen-chevron">›</span></summary><div class="gen-advanced-content"><div class="gen-toggle-grid">${toggle('Obfuscate symbols', 'obfuscateSymbols', 'Randomize identifiers in the generated source.')}${toggle('Pure Go networking', 'netGo', 'Prefer the portable Go resolver and networking stack.')}${toggle('Evasion', 'evasion', 'Enable target-specific defensive evasion at compile time.')}${toggle('Debug build', 'debug', 'Retain diagnostic information and verbose runtime logging.')}${toggle('Run at load', 'runAtLoad', 'Invoke shared-library entry behavior when the module loads.')}</div><div class="gen-grid">${field('Maximum connection errors', 'maxConnectionErrors', { type: 'number', min: 0, max: 4294967295 })}${field('Exported symbols', 'exports', { placeholder: 'SymbolOne, SymbolTwo', description: 'Comma-separated; shared libraries and archives only.' })}${field('HTTP C2 profile', 'httpC2Profile', { placeholder: 'default' })}<div class="gen-field"><label for="gen-canaryDomains">Canary domains</label><textarea id="gen-canaryDomains" name="canaryDomains" rows="3" data-no-i18n placeholder="example.net" aria-describedby="gen-canaryDomains-description"></textarea><small id="gen-canaryDomains-description">One domain per line or comma-separated.</small></div>${field('WireGuard peer IP', 'wgPeerTunIp', { placeholder: 'Assigned automatically' })}${field('WG key exchange port', 'wgKeyExchangePort', { type: 'number', min: 1, max: 65535 })}${field('WG TCP comms port', 'wgTcpCommsPort', { type: 'number', min: 1, max: 65535 })}</div></div></details>
         <details class="gen-advanced"><summary><span>🛡 <span>Execution limits</span></span><span class="gen-chevron">›</span></summary><div class="gen-advanced-content">${toggle('Require domain membership', 'limitDomainJoined', 'Run only when the endpoint is joined to a domain.')}<div class="gen-grid">${field('Not after', 'limitDatetime', { type: 'datetime-local' })}${field('Hostname', 'limitHostname')}${field('Limit username', 'limitUsername')}${field('Required file', 'limitFileExists', { placeholder: 'C:\\ProgramData\\marker' })}${field('Locale', 'limitLocale', { placeholder: 'en-US' })}</div></div></details>
-        <details id="gen-shellcode-section" class="gen-advanced" open hidden><summary><span>⌘ <span>Shellcode</span></span><span class="gen-chevron">›</span></summary><div class="gen-advanced-content"><div class="gen-toggle-grid">${toggle('Compress shellcode', 'shellcode.compress', 'Reduce the local payload size.')}${toggle('Run in a new thread', 'shellcode.runInThread', 'Transfer control through a newly created thread.')}${toggle('Unicode', 'shellcode.unicode', 'Use the Unicode-compatible execution path.')}</div><div class="gen-grid gen-grid-three">${selectField('Entropy', 'shellcode.entropy', [[1, 'None'], [2, 'Low'], [3, 'High']])}${selectField('Exit behavior', 'shellcode.exitOption', [[1, 'Thread'], [2, 'Process'], [3, 'SEH']])}${selectField('Bypass', 'shellcode.bypass', [[1, 'None'], [2, 'Abort on failure'], [3, 'Continue on failure']])}${selectField('Headers', 'shellcode.headers', [[1, 'Overwrite'], [2, 'Copy']])}${field('Original entry point', 'shellcode.originalEntryPoint', { type: 'number', min: 0 })}</div><p class="gen-error" data-gen-error="shellcode"></p></div></details>
+        <details id="gen-shellcode-section" class="gen-advanced" open hidden><summary><span>⌘ <span>Shellcode</span></span><span class="gen-chevron">›</span></summary><div class="gen-advanced-content"><div class="gen-toggle-grid">${toggle('Compress shellcode', 'shellcode.compress', 'Reduce the local payload size.')}${toggle('Run in a new thread', 'shellcode.runInThread', 'Transfer control through a newly created thread.')}${toggle('Unicode', 'shellcode.unicode', 'Use the Unicode-compatible execution path.')}</div><div class="gen-grid gen-grid-three">${selectField('Entropy', 'shellcode.entropy', [[1, 'None'], [2, 'Low'], [3, 'High']])}${selectField('Exit behavior', 'shellcode.exitOption', [[1, 'Thread'], [2, 'Process'], [3, 'SEH']])}${selectField('Bypass', 'shellcode.bypass', [[1, 'None'], [2, 'Abort on failure'], [3, 'Continue on failure']])}${selectField('Headers', 'shellcode.headers', [[1, 'Overwrite'], [2, 'Copy']])}${field('Original entry point', 'shellcode.originalEntryPoint', { type: 'number', min: 0, max: 4294967295, additionalDescribedBy: 'gen-shellcode-error' })}</div><p id="gen-shellcode-error" class="gen-error" data-gen-error="shellcode" role="status" aria-live="polite" aria-atomic="true"></p></div></details>
         <div id="gen-action-error" class="gen-action-error" role="alert"></div><div id="gen-result" class="gen-result" aria-live="polite"></div>
       </div></div>
       <footer class="gen-footer" aria-label="Generate actions"><div class="gen-footer-inner">${field('Reusable profile name', 'profileName', { placeholder: 'production-windows', description: 'Saving an existing name requires explicit replacement confirmation.' })}<div class="gen-footer-actions"><button id="gen-reset" class="btn" type="button">↶ Reset</button><button id="gen-save" class="btn" type="button">Save profile</button><button id="gen-submit" class="btn accent" type="submit">Generate and save</button></div></div></footer>
     </form>`;
   }
 
-  function getPath(object, path) { return path.split('.').reduce((value, key) => value[key], object); }
   function setPath(object, path, value) { const keys = path.split('.'); const last = keys.pop(); keys.reduce((v, k) => v[k], object)[last] = value; }
+  function invalidate(session) {
+    if (!session || session.closed) return;
+    session.closed = true;
+    session.observer?.disconnect();
+    if (active === session) active = null;
+  }
+  function isCurrent(session) {
+    const overlay = typeof document !== 'undefined' ? document.getElementById('modal-overlay') : null;
+    return active === session && !session.closed && session.form.isConnected &&
+      !(overlay && overlay.classList.contains('hidden'));
+  }
+  function watchSession(session) {
+    const overlay = document.getElementById('modal-overlay');
+    if (!overlay || typeof MutationObserver === 'undefined') return;
+    session.observer = new MutationObserver(() => { if (!isCurrent(session)) invalidate(session); });
+    session.observer.observe(overlay, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true });
+  }
   async function open(prefill) {
     if (typeof openViewPanel !== 'function') return;
-    if (active) active.closed = true;
+    invalidate(active);
     openViewPanel('_generate', 'Generate', markup());
     const form = document.getElementById('gen-form');
     if (!form) return;
     const session = { form, closed: false, busy: false, state: cloneDefaults(), targets: [], compilerReady: false, c2Modified: !!prefill, listeners: [] };
     active = session;
+    watchSession(session);
     form.closest('.modal-body')?.classList.add('gen-modal-body');
     if (prefill && typeof prefill === 'object') {
       ['goos', 'goarch', 'format', 'c2Url', 'debug', 'beacon', 'interval', 'jitter'].forEach(key => {
@@ -209,22 +240,22 @@
     refreshState(session);
     const app = App();
     const compilerPromise = app.GetCompilerInfo().then(info => {
-      if (session.closed) return;
+      if (!isCurrent(session)) return;
       session.targets = (info.targets || []).map(t => ({ goos: t.goos, goarch: t.goarch, format: normalizeFormat(t.format) }));
       session.compilerReady = session.targets.length > 0;
       if (!session.compilerReady) throw new Error('No supported compiler targets');
     }).catch(error => {
-      if (session.closed) return;
+      if (!isCurrent(session)) return;
       session.targets = FALLBACK_TARGETS.map(t => ({ ...t }));
       session.compilerReady = true;
       session.compilerWarning = 'Compiler inventory unavailable; using safe standard defaults.';
       session.compilerError = String(error && error.message ? error.message : error || '');
-    }).then(() => { if (!session.closed) { session.state = normalizeTarget(session.state, session.targets); render(session); refreshState(session); } });
+    }).then(() => { if (isCurrent(session)) { session.state = normalizeTarget(session.state, session.targets); render(session); refreshState(session); } });
     app.ListenerC2Options().then(urls => {
-      if (session.closed) return;
+      if (!isCurrent(session)) return;
       session.listeners = [...new Set((urls || []).filter(Boolean))];
       renderListeners(session);
-    }).catch(() => { if (!session.closed) renderListeners(session, 'No active listeners available'); });
+    }).catch(() => { if (isCurrent(session)) renderListeners(session, 'No active listeners available'); });
     await compilerPromise;
   }
 
@@ -340,40 +371,53 @@
   }
   function profileRequest(session, name) { const request = buildRequest(session.state); request.name = name.trim().toLowerCase(); return request; }
   async function saveProfile(session) {
-    if (session.busy || Object.keys(session.errors || {}).length) return;
+    if (!isCurrent(session) || session.busy || Object.keys(session.errors || {}).length) return;
     const name = session.form.elements.profileName.value.trim().toLowerCase();
     if (!name) return;
+    const actionError = session.form.querySelector('#gen-action-error');
+    actionError.textContent = '';
     session.busy = true; session.saving = true; refreshState(session);
     try {
       const profiles = await App().ListImplantProfiles();
+      if (!isCurrent(session)) return;
       if ((profiles || []).some(profile => profile.name === name)) {
         const confirmed = await uiConfirm(`Replace ${escapeHTML(name)}? This replaces the saved server-side profile configuration. Existing builds are not modified.`, { title: 'Replace profile', okLabel: 'Replace profile', danger: true });
-        if (!confirmed) return;
+        if (!isCurrent(session) || !confirmed) return;
       }
       await App().SaveImplantProfile(profileRequest(session, name));
+      if (!isCurrent(session)) return;
+      actionError.textContent = '';
       toast('ok', `Profile saved: ${name}`);
       if (typeof refreshProfilesList === 'function') refreshProfilesList();
     } catch (error) {
-      document.getElementById('gen-action-error').textContent = `Could not save profile: ${error}`;
-    } finally { session.busy = false; session.saving = false; if (!session.closed) refreshState(session); }
+      if (isCurrent(session)) actionError.textContent = `Could not save profile: ${error}`;
+    } finally {
+      session.busy = false; session.saving = false;
+      if (isCurrent(session)) refreshState(session);
+    }
   }
   async function generate(session) {
-    if (session.busy || Object.keys(session.errors || {}).length) return;
+    if (!isCurrent(session) || session.busy || Object.keys(session.errors || {}).length) return;
     session.busy = true; session.generating = true;
-    document.getElementById('gen-action-error').textContent = '';
-    document.getElementById('gen-result').textContent = '';
+    const actionError = session.form.querySelector('#gen-action-error');
+    const resultEl = session.form.querySelector('#gen-result');
+    actionError.textContent = '';
+    resultEl.textContent = '';
     refreshState(session);
     try {
       const result = await App().GenerateImplant(buildRequest(session.state));
+      if (!isCurrent(session)) return;
       if (result.error) throw new Error(result.error);
       const name = result.name || result.file;
-      const resultEl = document.getElementById('gen-result');
-      resultEl.innerHTML = `<span>[OK] Build created: <strong data-no-i18n>${escapeHTML(name)}</strong></span> <button class="btn small" type="button">⬇ Save to disk</button>`;
-      resultEl.querySelector('button').addEventListener('click', () => buildRegen(name));
+      resultEl.innerHTML = `<span>[OK] Build created: ${escapeHTML(name)}</span> <button class="btn small" type="button">⬇ Save to disk</button>`;
+      resultEl.querySelector('button').addEventListener('click', () => { if (isCurrent(session)) buildRegen(name); });
       buildRegen(name);
     } catch (error) {
-      document.getElementById('gen-action-error').textContent = `Generation failed: ${error.message || error}`;
-    } finally { session.busy = false; session.generating = false; if (!session.closed) refreshState(session); }
+      if (isCurrent(session)) actionError.textContent = `Generation failed: ${error.message || error}`;
+    } finally {
+      session.busy = false; session.generating = false;
+      if (isCurrent(session)) refreshState(session);
+    }
   }
 
   return { open, defaults: cloneDefaults, normalizeTarget, appendListenerEndpoint, canonicalEndpoint, buildRequest, validate, splitList };
