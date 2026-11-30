@@ -655,6 +655,7 @@ func convertGenerateRequestToGUI(v GenerateRequest) gui.GenerateRequest {
 		Beacon:              v.Beacon,
 		Interval:            v.Interval,
 		Jitter:              v.Jitter,
+		TimingSet:           v.TimingSet,
 		TemplateName:        v.TemplateName,
 		ConnectionStrategy:  v.ConnectionStrategy,
 		ReconnectSeconds:    v.ReconnectSeconds,

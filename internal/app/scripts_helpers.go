@@ -327,21 +327,7 @@ func (a *App) autoGenerate(osTarget, arch, profileOrURL string, isBeacon bool) (
 		}
 	}
 
-	// Override the OS/Arch based on what the user requested via spawn
-	if osTarget != "" {
-		config.GOOS = osTarget
-	}
-	if arch != "" {
-		config.GOARCH = arch
-	}
-	config.IsBeacon = isBeacon
-	if isBeacon && config.BeaconInterval <= 0 {
-		// A profile built for session mode has no interval; forcing beacon mode
-		// without one yields a 0s-interval beacon that never schedules a check-in
-		// (queued commands like `interactive`/`pwd` never run). Default to 60s.
-		config.BeaconInterval = 60 * int64(time.Second)
-	}
-	config.Format = clientpb.OutputFormat_EXECUTABLE
+	prepareAutoGenerateConfig(config, osTarget, arch, isBeacon)
 
 	generated, err := client.RPC.Generate(a.ctx, &clientpb.GenerateReq{Config: config})
 	if err != nil {
@@ -353,6 +339,29 @@ func (a *App) autoGenerate(osTarget, arch, profileOrURL string, isBeacon bool) (
 
 	implantName := fmt.Sprintf("spawn_%d", time.Now().UnixNano()%1000000)
 	return generated.File.Data, implantName, nil
+}
+
+func prepareAutoGenerateConfig(config *clientpb.ImplantConfig, osTarget, arch string, isBeacon bool) {
+	// Override the OS/Arch based on what the user requested via spawn.
+	if osTarget != "" {
+		config.GOOS = osTarget
+	}
+	if arch != "" {
+		config.GOARCH = arch
+	}
+	config.IsBeacon = isBeacon
+	if isBeacon && config.BeaconInterval <= 0 {
+		// A profile built for session mode has no timing; use the same legacy
+		// defaults as a raw auto-generate request.
+		config.BeaconInterval = 60 * int64(time.Second)
+		if config.BeaconJitter == 0 {
+			config.BeaconJitter = 30 * int64(time.Second)
+		}
+	}
+	// profileConfig deliberately produces shellcode for injection consumers.
+	// Spawn needs an executable, so clear every mutually exclusive format flag
+	// and shellcode-only payload instead of changing Format alone.
+	applyOutputFormat(config, clientpb.OutputFormat_EXECUTABLE, false)
 }
 
 // findListenerURL finds a running listener of the given type and returns its C2 URL.

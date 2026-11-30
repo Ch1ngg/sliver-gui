@@ -22,15 +22,16 @@ import (
 // ─── Implant Generation ───────────────────────────────────────────────────────
 
 type GenerateRequest struct {
-	Name     string `json:"name"`
-	GOOS     string `json:"goos"`
-	GOARCH   string `json:"goarch"`
-	Format   string `json:"format"`
-	C2URL    string `json:"c2Url"`
-	Debug    bool   `json:"debug"`
-	Beacon   bool   `json:"beacon"`   // generate in beacon mode instead of session mode
-	Interval int64  `json:"interval"` // beacon check-in interval, seconds
-	Jitter   int64  `json:"jitter"`   // beacon jitter, seconds
+	Name      string `json:"name"`
+	GOOS      string `json:"goos"`
+	GOARCH    string `json:"goarch"`
+	Format    string `json:"format"`
+	C2URL     string `json:"c2Url"`
+	Debug     bool   `json:"debug"`
+	Beacon    bool   `json:"beacon"`    // generate in beacon mode instead of session mode
+	Interval  int64  `json:"interval"`  // beacon check-in interval, seconds
+	Jitter    int64  `json:"jitter"`    // beacon jitter, seconds
+	TimingSet bool   `json:"timingSet"` // complete UI timing; preserves an explicit zero jitter
 
 	TemplateName       string `json:"templateName"`
 	ConnectionStrategy string `json:"connectionStrategy"`
@@ -211,6 +212,35 @@ func parseOutputFormat(s string) (clientpb.OutputFormat, error) {
 	}
 }
 
+func requestFormatFromProto(format clientpb.OutputFormat) string {
+	switch format {
+	case clientpb.OutputFormat_SHARED_LIB:
+		return "shared"
+	case clientpb.OutputFormat_SERVICE:
+		return "service"
+	case clientpb.OutputFormat_SHELLCODE:
+		return "shellcode"
+	case clientpb.OutputFormat_EXECUTABLE:
+		return "executable"
+	case outputFormatGoArchive:
+		return "archive"
+	default:
+		return strings.ToLower(format.String())
+	}
+}
+
+func applyOutputFormat(cfg *clientpb.ImplantConfig, format clientpb.OutputFormat, runAtLoad bool) {
+	cfg.Format = format
+	cfg.IsSharedLib = format == clientpb.OutputFormat_SHARED_LIB || format == outputFormatGoArchive
+	cfg.IsService = format == clientpb.OutputFormat_SERVICE
+	cfg.IsShellcode = format == clientpb.OutputFormat_SHELLCODE
+	cfg.RunAtLoad = runAtLoad && format == clientpb.OutputFormat_SHARED_LIB
+	if !cfg.IsShellcode {
+		cfg.ShellcodeConfig = nil
+	}
+	cfg.ShellcodeEncoder = clientpb.ShellcodeEncoder_NONE
+}
+
 // ─── Implant Profiles ───────────────────────────────────────────────────────────
 
 type ProfileView struct {
@@ -240,7 +270,7 @@ func (a *App) ListImplantProfiles() ([]ProfileView, error) {
 		if p.Config != nil {
 			v.GOOS = p.Config.GOOS
 			v.GOARCH = p.Config.GOARCH
-			v.Format = p.Config.Format.String()
+			v.Format = requestFormatFromProto(p.Config.Format)
 			v.Debug = p.Config.Debug
 			v.Beacon = p.Config.IsBeacon
 			v.Interval = p.Config.BeaconInterval / int64(time.Second)
@@ -300,6 +330,9 @@ func (a *App) buildImplantConfig(req GenerateRequest) (*clientpb.ImplantConfig, 
 	if err != nil {
 		return nil, err
 	}
+	if format == clientpb.OutputFormat_SERVICE && goos != "windows" {
+		return nil, fmt.Errorf("service output is supported only for Windows targets")
+	}
 	c2, err := parseGenerateC2Endpoints(req.C2URL, goos)
 	if err != nil {
 		return nil, err
@@ -355,11 +388,6 @@ func (a *App) buildImplantConfig(req GenerateRequest) (*clientpb.ImplantConfig, 
 		Evasion:             req.Evasion,
 		ObfuscateSymbols:    generateValueOrDefault(req.ObfuscateSymbols, true) && !req.Debug,
 		TemplateName:        templateName,
-		Format:              format,
-		IsSharedLib:         format == clientpb.OutputFormat_SHARED_LIB || format == outputFormatGoArchive,
-		IsService:           format == clientpb.OutputFormat_SERVICE,
-		IsShellcode:         format == clientpb.OutputFormat_SHELLCODE,
-		RunAtLoad:           req.RunAtLoad && format == clientpb.OutputFormat_SHARED_LIB,
 		IsBeacon:            req.Beacon,
 		C2:                  c2,
 		Exports:             exports,
@@ -379,8 +407,8 @@ func (a *App) buildImplantConfig(req GenerateRequest) (*clientpb.ImplantConfig, 
 		LimitLocale:         strings.TrimSpace(req.LimitLocale),
 		HTTPC2ConfigName:    httpC2Profile,
 		NetGoEnabled:        generateValueOrDefault(req.NetGo, true),
-		ShellcodeEncoder:    clientpb.ShellcodeEncoder_NONE,
 	}
+	applyOutputFormat(cfg, format, req.RunAtLoad)
 	for _, endpoint := range c2 {
 		switch schemeOf(endpoint.URL) {
 		case "mtls":
@@ -409,11 +437,15 @@ func (a *App) buildImplantConfig(req GenerateRequest) (*clientpb.ImplantConfig, 
 		if interval < 5 {
 			return nil, fmt.Errorf("beacon interval must be at least 5 seconds")
 		}
-		cfg.BeaconJitter, err = secondsToNanoseconds(req.Jitter, "Beacon jitter")
+		jitter := req.Jitter
+		if !req.TimingSet && jitter == 0 {
+			jitter = 30
+		}
+		cfg.BeaconJitter, err = secondsToNanoseconds(jitter, "Beacon jitter")
 		if err != nil {
 			return nil, err
 		}
-		if req.Jitter > interval {
+		if jitter > interval {
 			return nil, fmt.Errorf("beacon jitter cannot exceed the beacon interval")
 		}
 	}

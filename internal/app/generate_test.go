@@ -204,6 +204,49 @@ func TestBuildImplantConfigFormats(t *testing.T) {
 	}
 }
 
+func TestRequestFormatFromProto(t *testing.T) {
+	tests := []struct {
+		format clientpb.OutputFormat
+		want   string
+	}{
+		{format: clientpb.OutputFormat_EXECUTABLE, want: "executable"},
+		{format: clientpb.OutputFormat_SHARED_LIB, want: "shared"},
+		{format: clientpb.OutputFormat_SERVICE, want: "service"},
+		{format: clientpb.OutputFormat_SHELLCODE, want: "shellcode"},
+		{format: outputFormatGoArchive, want: "archive"},
+	}
+	for _, test := range tests {
+		if got := requestFormatFromProto(test.format); got != test.want {
+			t.Errorf("requestFormatFromProto(%d) = %q, want %q", test.format, got, test.want)
+		}
+	}
+}
+
+func TestPrepareAutoGenerateConfigClearsProfileFormatState(t *testing.T) {
+	// profileConfig rebuilds saved profiles as shellcode before autoGenerate
+	// forces an executable for spawn. Start with that exact configuration shape.
+	req := validGenerateRequest()
+	req.Format = "shellcode"
+	cfg, err := (&App{}).buildImplantConfig(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.IsShellcode || cfg.ShellcodeConfig == nil {
+		t.Fatal("test setup did not produce shellcode profile state")
+	}
+	cfg.IsSharedLib = true
+	cfg.IsService = true
+	cfg.RunAtLoad = true
+
+	prepareAutoGenerateConfig(cfg, "windows", "amd64", true)
+	if cfg.Format != clientpb.OutputFormat_EXECUTABLE || cfg.IsSharedLib || cfg.IsService || cfg.IsShellcode || cfg.RunAtLoad || cfg.ShellcodeConfig != nil {
+		t.Errorf("spawn format state was not normalized: %+v", cfg)
+	}
+	if cfg.BeaconInterval != 60*int64(time.Second) || cfg.BeaconJitter != 30*int64(time.Second) {
+		t.Errorf("spawn beacon timing = %d/%d, want 60s/30s", cfg.BeaconInterval, cfg.BeaconJitter)
+	}
+}
+
 func TestBuildImplantConfigShellcode(t *testing.T) {
 	req := validGenerateRequest()
 	req.Format = "shellcode"
@@ -246,8 +289,18 @@ func TestBuildImplantConfigDefaultBeaconAndShellcode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.BeaconInterval != 60*int64(time.Second) || cfg.BeaconJitter != 0 {
+	if cfg.BeaconInterval != 60*int64(time.Second) || cfg.BeaconJitter != 30*int64(time.Second) {
 		t.Errorf("default beacon timing = %d/%d", cfg.BeaconInterval, cfg.BeaconJitter)
+	}
+
+	req.TimingSet = true
+	req.Jitter = 0
+	cfg, err = (&App{}).buildImplantConfig(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.BeaconInterval != 60*int64(time.Second) || cfg.BeaconJitter != 0 {
+		t.Errorf("explicit beacon timing = %d/%d, want 60s/0", cfg.BeaconInterval, cfg.BeaconJitter)
 	}
 
 	req = validGenerateRequest()
@@ -278,6 +331,7 @@ func TestBuildImplantConfigRejectsInvalidInput(t *testing.T) {
 		{name: "named pipe path", mutate: func(r *GenerateRequest) { r.C2URL = "namedpipe://./not-pipe/sliver" }, wantErr: "/pipe/ path"},
 		{name: "missing target", mutate: func(r *GenerateRequest) { r.GOOS = ""; r.GOARCH = "" }, wantErr: "target os and architecture"},
 		{name: "format", mutate: func(r *GenerateRequest) { r.Format = "dll" }, wantErr: "unsupported output format"},
+		{name: "non-windows service", mutate: func(r *GenerateRequest) { r.GOOS = "linux"; r.Format = "service" }, wantErr: "service output is supported only for windows"},
 		{name: "connection strategy", mutate: func(r *GenerateRequest) { r.ConnectionStrategy = "random" }, wantErr: "connection strategy"},
 		{name: "negative reconnect", mutate: func(r *GenerateRequest) { r.ReconnectSeconds = generateTestPtr[int64](-1) }, wantErr: "reconnect interval"},
 		{name: "overflow reconnect", mutate: func(r *GenerateRequest) { r.ReconnectSeconds = generateTestPtr(maxSeconds + 1) }, wantErr: "reconnect interval"},
@@ -369,5 +423,16 @@ func TestGenerateAndSaveProfileValidateBeforeConnection(t *testing.T) {
 	req.Name = " "
 	if err := a.SaveImplantProfile(req); err == nil || err.Error() != "profile name is required" {
 		t.Errorf("SaveImplantProfile empty-name error = %v", err)
+	}
+
+	req = validGenerateRequest()
+	req.GOOS = "linux"
+	req.Format = "service"
+	if result := a.GenerateImplant(req); !strings.Contains(result.Error, "only for Windows") {
+		t.Errorf("GenerateImplant non-Windows service error = %q", result.Error)
+	}
+	req.Name = "profile"
+	if err := a.SaveImplantProfile(req); err == nil || !strings.Contains(err.Error(), "only for Windows") {
+		t.Errorf("SaveImplantProfile non-Windows service error = %v", err)
 	}
 }

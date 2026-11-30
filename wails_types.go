@@ -164,15 +164,16 @@ type FileInfo struct {
 }
 
 type GenerateRequest struct {
-	Name     string `json:"name"`
-	GOOS     string `json:"goos"`
-	GOARCH   string `json:"goarch"`
-	Format   string `json:"format"`
-	C2URL    string `json:"c2Url"`
-	Debug    bool   `json:"debug"`
-	Beacon   bool   `json:"beacon"`
-	Interval int64  `json:"interval"`
-	Jitter   int64  `json:"jitter"`
+	Name      string `json:"name"`
+	GOOS      string `json:"goos"`
+	GOARCH    string `json:"goarch"`
+	Format    string `json:"format"`
+	C2URL     string `json:"c2Url"`
+	Debug     bool   `json:"debug"`
+	Beacon    bool   `json:"beacon"`
+	Interval  int64  `json:"interval"`
+	Jitter    int64  `json:"jitter"`
+	TimingSet bool   `json:"timingSet"`
 
 	TemplateName        string            `json:"templateName"`
 	ConnectionStrategy  string            `json:"connectionStrategy"`

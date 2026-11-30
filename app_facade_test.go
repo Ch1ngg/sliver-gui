@@ -122,7 +122,7 @@ func assertGenerateJSONShape(t *testing.T, mainType, internalType reflect.Type) 
 func TestConvertGenerateRequestPreservesCompleteJSON(t *testing.T) {
 	const input = `{
 		"name":"build-1","goos":"windows","goarch":"amd64","format":"shellcode",
-		"c2Url":"mtls://c2.example.test:8888","debug":true,"beacon":true,"interval":30,"jitter":5,
+		"c2Url":"mtls://c2.example.test:8888","debug":true,"beacon":true,"interval":30,"jitter":5,"timingSet":true,
 		"templateName":"custom","connectionStrategy":"rd","reconnectSeconds":0,"pollTimeoutSeconds":8,
 		"maxConnectionErrors":10,"evasion":true,"obfuscateSymbols":false,"netGo":false,"runAtLoad":true,
 		"exports":"Main","canaryDomains":"one.test","httpC2Profile":"web","wgPeerTunIp":"100.64.0.2",

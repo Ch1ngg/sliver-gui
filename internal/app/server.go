@@ -111,7 +111,7 @@ func (a *App) GetBuildHistory() ([]BuildView, error) {
 			Name:   name,
 			GOOS:   cfg.GOOS,
 			GOARCH: cfg.GOARCH,
-			Format: cfg.Format.String(),
+			Format: requestFormatFromProto(cfg.Format),
 			Debug:  cfg.Debug,
 			C2URLs: urls,
 		})
@@ -220,7 +220,7 @@ func (a *App) GetCompilerInfo() (CompilerView, error) {
 	cv := CompilerView{GOOS: resp.GOOS, GOARCH: resp.GOARCH}
 	for _, t := range resp.Targets {
 		cv.Targets = append(cv.Targets, CompilerTargetView{
-			GOOS: t.GOOS, GOARCH: t.GOARCH, Format: t.Format.String(),
+			GOOS: t.GOOS, GOARCH: t.GOARCH, Format: requestFormatFromProto(t.Format),
 		})
 	}
 	for _, cc := range resp.CrossCompilers {
