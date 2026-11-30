@@ -63,6 +63,7 @@ function toast(type, msg, dur=3000) {
 function uiDialog({ title, message, input, placeholder, textarea = false, okLabel = 'OK', danger = false }) {
   return new Promise(resolve => {
     const ov = document.createElement('div');
+    ov.className = 'ui-dialog-overlay';
     ov.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)';
     const inputHtml = input
       ? '<input id="ui-dlg-input" type="text" style="width:100%;box-sizing:border-box;margin-top:10px;padding:7px 9px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:5px;font-size:13px">'
@@ -2432,7 +2433,7 @@ function pinScripts() {
   });
 }
 document.getElementById('modal-overlay').addEventListener('click', e => { if (e.target.id === 'modal-overlay') hideModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') hideModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.ui-dialog-overlay')) hideModal(); });
 
 // ── Operator notes (per agent, in-memory) ───────────────────────────────────
 document.getElementById('notes-btn').addEventListener('click', openNotes);

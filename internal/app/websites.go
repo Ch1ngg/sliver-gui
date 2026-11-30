@@ -134,6 +134,15 @@ func (a *App) CreateWebsite(name, html string) error {
 	if err != nil {
 		return err
 	}
+	inventory, err := client.RPC.Websites(a.ctx, &commonpb.Empty{})
+	if err != nil {
+		return err
+	}
+	for _, website := range inventory.GetWebsites() {
+		if website.GetName() == name {
+			return fmt.Errorf("website %s already exists", name)
+		}
+	}
 	data := []byte(html)
 	const path = "/index.html"
 	a.audit.log("website-create", name, path)

@@ -468,8 +468,10 @@
         if (!isReaderCurrent(reader)) return;
         try {
           await navigator.clipboard.writeText(text);
-          toast('ok', 'Content copied');
-        } catch (error) { toast('error', `Copy failed: ${errorText(error)}`); }
+          if (isReaderCurrent(reader)) toast('ok', 'Content copied');
+        } catch (error) {
+          if (isReaderCurrent(reader)) toast('error', `Copy failed: ${errorText(error)}`);
+        }
       });
     })();
   }

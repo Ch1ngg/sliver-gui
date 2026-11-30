@@ -123,7 +123,7 @@ class FakeDocument {
     }
   }
 }
-function createHarness(t, app, confirmImplementation = async () => true) {
+function createHarness(t, app, confirmImplementation = async () => true, clipboardImplementation = null) {
   const document = new FakeDocument();
   class FakeMutationObserver {
     constructor(callback) { this.callback = callback; }
@@ -139,7 +139,7 @@ function createHarness(t, app, confirmImplementation = async () => true) {
     toast(type, message) { toasts.push({ type, message }); },
     uiConfirm(message, options) { confirmations.push({ message, options }); return confirmImplementation(message, options); },
   });
-  Object.defineProperty(global, 'navigator', { configurable: true, value: { clipboard: { async writeText(text) { copied.push(text); } } } });
+  Object.defineProperty(global, 'navigator', { configurable: true, value: { clipboard: { writeText(text) { copied.push(text); return clipboardImplementation ? clipboardImplementation(text) : Promise.resolve(); } } } });
   t.after(() => {
     for (const key of keys) {
       const descriptor = previous.get(key);
@@ -288,6 +288,34 @@ test('large reader uses exact ReadWebsiteContent RPC, copies real text and has n
   assert.equal(copy.disabled, false);
   await copy.listeners.click(); await settle();
   assert.deepEqual(harness.copied, ['<h1>你好</h1>\nsecond line']);
+});
+
+test('deferred clipboard success cannot toast after the reader closes', async t => {
+  const pending = deferred();
+  const harness = createHarness(t, {
+    async ListWebsites() { return [{ id: '1', name: 'landing', paths: 1 }]; },
+    async GetWebsite(name) { return detail(name); },
+    async ReadWebsiteContent() { return 'copy text'; },
+  }, async () => true, () => pending.promise);
+  await WebsitesUI.open(); harness.click(harness.action('select', 'landing')); await settle();
+  harness.click(harness.action('read', '/index.html')); await settle();
+  const copying = harness.document.getElementById('file-reader-copy').listeners.click();
+  harness.hide(); pending.resolve(); await copying;
+  assert.deepEqual(harness.toasts.filter(item => item.message === 'Content copied'), []);
+});
+
+test('deferred clipboard failure cannot toast after the reader closes', async t => {
+  const pending = deferred();
+  const harness = createHarness(t, {
+    async ListWebsites() { return [{ id: '1', name: 'landing', paths: 1 }]; },
+    async GetWebsite(name) { return detail(name); },
+    async ReadWebsiteContent() { return 'copy text'; },
+  }, async () => true, () => pending.promise);
+  await WebsitesUI.open(); harness.click(harness.action('select', 'landing')); await settle();
+  harness.click(harness.action('read', '/index.html')); await settle();
+  const copying = harness.document.getElementById('file-reader-copy').listeners.click();
+  harness.hide(); pending.reject(new Error('clipboard closed')); await copying;
+  assert.deepEqual(harness.toasts.filter(item => item.message.startsWith('Copy failed:')), []);
 });
 
 test('NUL-containing binary content shows a notice and never enables text copy', async t => {

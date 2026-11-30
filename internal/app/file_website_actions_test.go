@@ -11,6 +11,7 @@ import (
 	"sliver-gui/internal/sliverclient"
 
 	"github.com/bishopfox/sliver/protobuf/clientpb"
+	"github.com/bishopfox/sliver/protobuf/commonpb"
 	"github.com/bishopfox/sliver/protobuf/rpcpb"
 	"github.com/bishopfox/sliver/protobuf/sliverpb"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -27,6 +28,9 @@ type fileWebsiteRPC struct {
 	websiteResp  *clientpb.Website
 	websiteCalls int
 
+	websitesResp  *clientpb.Websites
+	websitesCalls int
+
 	addContentReq   *clientpb.WebsiteAddContent
 	addContentCalls int
 }
@@ -41,6 +45,14 @@ func (f *fileWebsiteRPC) Website(_ context.Context, req *clientpb.Website, _ ...
 	f.websiteCalls++
 	f.websiteReq = req
 	return f.websiteResp, nil
+}
+
+func (f *fileWebsiteRPC) Websites(_ context.Context, _ *commonpb.Empty, _ ...grpc.CallOption) (*clientpb.Websites, error) {
+	f.websitesCalls++
+	if f.websitesResp == nil {
+		return &clientpb.Websites{}, nil
+	}
+	return f.websitesResp, nil
 }
 
 func (f *fileWebsiteRPC) WebsiteAddContent(_ context.Context, req *clientpb.WebsiteAddContent, _ ...grpc.CallOption) (*clientpb.Website, error) {
@@ -216,7 +228,7 @@ func TestReadWebsiteContentEnforcesTwoMiBLimit(t *testing.T) {
 }
 
 func TestCreateWebsiteAddsInitialIndex(t *testing.T) {
-	rpc := &fileWebsiteRPC{}
+	rpc := &fileWebsiteRPC{websitesResp: &clientpb.Websites{Websites: []*clientpb.Website{{Name: "other"}, {Name: "Docs"}}}}
 	a := newFileWebsiteTestApp(rpc)
 	html := "<!doctype html><meta charset=\"utf-8\"><h1>你好</h1>"
 
@@ -225,6 +237,9 @@ func TestCreateWebsiteAddsInitialIndex(t *testing.T) {
 	}
 	if rpc.addContentCalls != 1 {
 		t.Fatalf("WebsiteAddContent calls = %d, want 1", rpc.addContentCalls)
+	}
+	if rpc.websitesCalls != 1 {
+		t.Fatalf("Websites calls = %d, want 1", rpc.websitesCalls)
 	}
 	req := rpc.addContentReq
 	if req.Name != "docs" {
@@ -245,6 +260,25 @@ func TestCreateWebsiteAddsInitialIndex(t *testing.T) {
 	}
 	if !bytes.Equal(content.Content, []byte(html)) || content.Size != uint64(len([]byte(html))) {
 		t.Errorf("initial content = (%q, %d), want UTF-8 bytes and size %d", content.Content, content.Size, len([]byte(html)))
+	}
+}
+
+func TestCreateWebsiteRejectsExactDuplicateWithoutOverwriting(t *testing.T) {
+	rpc := &fileWebsiteRPC{websitesResp: &clientpb.Websites{Websites: []*clientpb.Website{
+		{Name: "other"},
+		{Name: "docs", Contents: map[string]*clientpb.WebContent{"/index.html": {Path: "/index.html", Content: []byte("original")}}},
+	}}}
+	a := newFileWebsiteTestApp(rpc)
+
+	err := a.CreateWebsite(" docs ", "<h1>replacement</h1>")
+	if err == nil || !strings.Contains(err.Error(), "website docs already exists") {
+		t.Fatalf("CreateWebsite() error = %v, want exact-name duplicate rejection", err)
+	}
+	if rpc.websitesCalls != 1 {
+		t.Fatalf("Websites calls = %d, want 1", rpc.websitesCalls)
+	}
+	if rpc.addContentCalls != 0 {
+		t.Fatalf("WebsiteAddContent calls = %d, want 0; duplicate must not overwrite /index.html", rpc.addContentCalls)
 	}
 }
 

@@ -137,6 +137,7 @@ var dialogTranslations = map[string]string{
 	"Save process dump":                       "保存进程转储",
 	"Save downloaded file":                    "保存下载的文件",
 	"Select file to upload":                   "选择要上传的文件",
+	"Select file to add to website":           "选择要添加到网站的文件",
 	"Save regenerated implant":                "保存重新生成的植入体",
 	"Save loot":                               "保存战利品",
 	"Select shellcode (.bin)":                 "选择 shellcode（.bin）",
@@ -154,6 +155,9 @@ var dialogTranslations = map[string]string{
 
 func (a *App) dialogText(en string) string {
 	zhCN := dialogTranslations[en]
+	if zhCN == "" && strings.HasPrefix(en, "Select replacement for ") {
+		zhCN = "选择用于替换 " + strings.TrimPrefix(en, "Select replacement for ") + " 的文件"
+	}
 	if zhCN == "" {
 		return en
 	}

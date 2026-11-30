@@ -24,6 +24,9 @@ func TestAppLanguageAndDialogLabels(t *testing.T) {
 			t.Errorf("dialogText(%q) = %q, want %q", en, got, zh)
 		}
 	}
+	if got := app.dialogText("Select replacement for /index.html"); got != "选择用于替换 /index.html 的文件" {
+		t.Errorf("dynamic replacement dialogText() = %q, want Chinese title with exact path", got)
+	}
 	if err := app.SetLanguage("fr"); err == nil {
 		t.Fatal("SetLanguage accepted an unsupported language")
 	}
@@ -37,6 +40,9 @@ func TestAppLanguageAndDialogLabels(t *testing.T) {
 		if got := app.dialogText(en); got != en {
 			t.Errorf("English dialogText(%q) = %q", en, got)
 		}
+	}
+	if got := app.dialogText("Select replacement for /index.html"); got != "Select replacement for /index.html" {
+		t.Errorf("English dynamic replacement dialogText() = %q", got)
 	}
 }
 

@@ -187,5 +187,29 @@ test('Chromium mock renders desktop, narrow and Chinese workbench without live R
     fits: document.getElementById('web-content-form').getBoundingClientRect().right <= innerWidth,
   }))()`);
   assert.deepEqual(chineseDialog, { title: '添加内容', empty: '未选择文件', close: true, fits: true });
+
+  const mainSource = fs.readFileSync(path.resolve(__dirname, '../dist/main.js'), 'utf8');
+  const dialogStart = mainSource.indexOf('function uiDialog(');
+  const dialogSource = mainSource.slice(dialogStart, mainSource.indexOf('function uiConfirm', dialogStart));
+  const globalEscape = mainSource.split('\n').find(line => line.includes("document.addEventListener('keydown', e => { if (e.key === 'Escape' &&"));
+  assert.ok(dialogSource.includes("ov.className = 'ui-dialog-overlay'"));
+  assert.ok(globalEscape && globalEscape.includes("!document.querySelector('.ui-dialog-overlay')"));
+  await cdp.evaluate(dialogSource);
+  await cdp.evaluate(globalEscape);
+  const escapeResult = await cdp.evaluate(`(async () => {
+    window.__dialogResult = 'pending';
+    uiDialog({ title: 'Delete website content?', message: 'Delete test content?', danger: true }).then(value => { window.__dialogResult = value; });
+    const opened = !!document.querySelector('.ui-dialog-overlay');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return {
+      opened,
+      result: window.__dialogResult,
+      dialogClosed: !document.querySelector('.ui-dialog-overlay'),
+      parentVisible: !document.getElementById('modal-overlay').classList.contains('hidden'),
+      workbenchDialogVisible: !!document.getElementById('web-content-form'),
+    };
+  })()`);
+  assert.deepEqual(escapeResult, { opened: true, result: false, dialogClosed: true, parentVisible: true, workbenchDialogVisible: true });
   assert.deepEqual(await cdp.evaluate('window.__calls'), [['ListWebsites'], ['GetWebsite', 'landing']]);
 });
