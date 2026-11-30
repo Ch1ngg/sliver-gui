@@ -239,7 +239,7 @@ async function flush() {
 
 function createBrowser(options = {}) {
   const document = new MockDocument();
-  for (const id of ['interact-tabs', 'interact-panels']) {
+  for (const id of ['interact-tabs', 'interact-panels', 'modal-body']) {
     const element = document.createElement('div');
     element.setAttribute('id', id);
     document.body.appendChild(element);
@@ -272,6 +272,7 @@ function createBrowser(options = {}) {
   const context = vm.createContext({
     window: { go: { main: { App: app } }, innerWidth: 480, innerHeight: 700 },
     App: () => app,
+    openViewPanel: (_id, _title, html) => { document.getElementById('modal-body').innerHTML = html; },
     document,
     navigator: { clipboard: { writeText: async value => { calls.clipboard.push(value); } } },
     openTabs,
@@ -315,7 +316,7 @@ function createBrowser(options = {}) {
     run: expression => vm.runInContext(expression, context),
     dock: () => document.getElementById('fb-dock-files-target'),
     preview: () => document.getElementById('fb-preview-files-target'),
-    readArea: () => document.getElementById('fb-read-files-target'),
+    readArea: () => document.getElementById('file-reader-content'),
     rows: () => document.getElementById('fb-dock-files-target').querySelectorAll('.fb-item'),
     row(name) {
       const row = document.getElementById('fb-dock-files-target').querySelectorAll('.fb-item')
@@ -585,7 +586,7 @@ test('deferred read from a closed instance cannot write into a reopened preview'
   slowRead.resolve('stale-read-from-old-instance');
   await flush();
   assert.doesNotMatch(browser.preview().textContent, /stale-read-from-old-instance/);
-  assert.equal(browser.readArea().textContent, '');
+  assert.doesNotMatch(browser.readArea().textContent, /stale-read-from-old-instance/);
 });
 
 test('closing a file tab removes its menu and document listeners without accumulation', async () => {
@@ -674,9 +675,9 @@ test('files over 2 MiB skip ReadRemoteFile and offer real Download; exact 2 MiB 
   await browser.row('large.bin').fire('dblclick');
   await flush();
   assert.equal(browser.calls.read.length, 0);
-  assert.match(browser.readArea().textContent, /larger than 2 MiB/);
-  assert.ok(browser.preview().querySelector('#fb-download-files-target'));
-  await browser.button('download').click();
+  assert.match(browser.preview().textContent, /larger than 2 MiB/);
+  assert.ok(browser.preview().querySelector('#fb-open-files-target'));
+  await browser.button('open').click();
   await flush();
   assert.deepEqual(browser.calls.download, [['target', '/large.bin']]);
   await browser.row('boundary.txt').fire('dblclick');
@@ -691,9 +692,13 @@ test('preview actions, binary notice and keyboard Enter use the selected raw pat
   });
   await browser.open();
   await browser.row('unicode-雪.txt').click();
-  for (const id of ['open', 'copy', 'download', 'rename', 'delete']) {
-    assert.ok(browser.preview().querySelector(`#fb-${id}-files-target`), id);
-  }
+  assert.ok(browser.preview().querySelector('#fb-open-files-target'));
+  await browser.row('unicode-雪.txt').fire('contextmenu', { clientX: 20, clientY: 20 });
+  assert.deepEqual(browser.menu().querySelectorAll('.fb-context-item').map(node => node.textContent),
+    ['Open / Read', 'Copy path', 'Download', 'Rename', 'Delete']);
+  await browser.menuButton('copy').click();
+  await flush();
+  assert.deepEqual(browser.calls.clipboard, ['/unicode-雪.txt']);
   await browser.row('unicode-雪.txt').fire('keydown', { key: 'Enter' });
   await flush();
   assert.deepEqual(browser.calls.read, [['target', '/unicode-雪.txt']]);

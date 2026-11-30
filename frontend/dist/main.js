@@ -228,9 +228,9 @@ async function enterApp(info) {
   const ver = await App().GetVersion().catch(() => null);
   if (ver) document.getElementById('server-version').textContent = `v${ver.major}.${ver.minor}.${ver.patch}`;
   wireEventStream();
-  pinServerConsole();     // Server console docked by default
-  pinEvents();            // Event Log docked in the console by default
-  pinScripts();           // Script Manager docked in the console by default
+  pinServerConsole();     // Server console docked and selected by default
+  pinEvents();            // Event Log available without taking the initial selection
+  activateTab('_server_dock');
   refreshAgents();
   pollTimer = setInterval(refreshAgents, 5000);
 }
@@ -2063,8 +2063,11 @@ document.querySelectorAll('.tb-btn').forEach(btn => {
 function openViewPanel(id, title, content) {
   document.getElementById('modal-title').textContent = title;
   const body = document.getElementById('modal-body');
-  body.classList.remove('gen-modal-body', 'lis-modal-body');
-  document.querySelector('.modal').classList.toggle('lis-modal', id === '_listeners');
+  body.classList.remove('gen-modal-body', 'lis-modal-body', 'scripts-modal-body', 'file-reader-body');
+  const modal = document.querySelector('.modal');
+  modal.classList.toggle('lis-modal', id === '_listeners');
+  modal.classList.toggle('scripts-modal', id === 'scripts');
+  modal.classList.toggle('file-reader-modal', id === '_file_reader');
   body.innerHTML = content;
   document.getElementById('modal-overlay').classList.remove('hidden');
 }
@@ -3449,14 +3452,9 @@ async function openFileBrowser(sessionID) {
       return ticket;
     }
     const size = Number(file.size) || 0;
-    const actions = file.isDir ? `
-      <button class="fb-preview-btn" id="fb-open-${dockId}">Open</button>
-      <button class="fb-preview-btn" id="fb-copy-${dockId}">Copy path</button>` : `
-      <button class="fb-preview-btn" id="fb-open-${dockId}">Open / Read</button>
-      <button class="fb-preview-btn" id="fb-copy-${dockId}">Copy path</button>
-      <button class="fb-preview-btn" id="fb-download-${dockId}">Download</button>
-      <button class="fb-preview-btn" id="fb-rename-${dockId}">Rename</button>
-      <button class="fb-preview-btn danger" id="fb-delete-${dockId}">Delete</button>`;
+    const primaryAction = file.isDir ? 'open' : size > MAX_PREVIEW_BYTES ? 'download' : 'read';
+    const primaryLabel = file.isDir ? 'Open' : size > MAX_PREVIEW_BYTES ? 'Download' : 'Open / Read';
+    const actions = `<button class="fb-preview-btn" id="fb-open-${dockId}">${primaryLabel}</button>`;
     pv.innerHTML = `
       <div class="fb-preview-icon">${fileIcon(file.name, file.isDir)}</div>
       <div class="fb-preview-name" data-no-i18n>${esc(file.name)}</div>
@@ -3467,46 +3465,40 @@ async function openFileBrowser(sessionID) {
       <div class="fb-preview-row"><span class="fb-preview-label">Mode</span><span class="fb-preview-val" data-no-i18n>${esc(file.mode || '—')}</span></div>
       ${file.isDir ? '<div class="fb-preview-tip">Double-click to enter folder</div>' : ''}
       <div class="fb-preview-actions">${actions}</div>
+      <div class="fb-preview-tip">Right-click for more actions</div>
       <div class="fb-preview-read" id="fb-read-${dockId}">${!file.isDir && size > MAX_PREVIEW_BYTES ? '<div class="fb-preview-tip">File is larger than 2 MiB. Download it to view its contents.</div>' : ''}</div>`;
     const wire = (id, action) => pv.querySelector(`#${id}-${dockId}`)?.addEventListener('click', () => performAction(action, file, fullPath));
-    wire('fb-open', file.isDir ? 'open' : 'read');
-    wire('fb-copy', 'copy');
-    if (!file.isDir) {
-      wire('fb-download', 'download');
-      wire('fb-rename', 'rename');
-      wire('fb-delete', 'delete');
-    }
+    wire('fb-open', primaryAction);
     return ticket;
   }
 
   async function readFile(file, fullPath) {
     const ticket = showPreview(file, fullPath);
-    if (!isCurrentInstance(container)) return;
-    const size = Number(file.size) || 0;
-    if (size > MAX_PREVIEW_BYTES) return;
-    const readArea = document.getElementById(`fb-read-${dockId}`);
-    if (!readArea) return;
-    readArea.textContent = 'Reading…';
+    if (!isCurrentInstance(container) || (Number(file.size) || 0) > MAX_PREVIEW_BYTES) return;
+    openViewPanel('_file_reader', `Read — ${file.name}`, `<div class="file-reader">
+      <div class="file-reader-toolbar"><span class="file-reader-path" data-no-i18n>${esc(fullPath)}</span><button class="btn small" id="file-reader-copy">Copy content</button><button class="btn small" id="file-reader-download">Download</button></div>
+      <pre class="file-reader-content" id="file-reader-content" data-no-i18n>Reading…</pre>
+    </div>`);
+    const content = document.getElementById('file-reader-content');
+    if (!content) return;
     let text;
     try {
       text = await App().ReadRemoteFile(sessionID, fullPath);
     } catch (error) {
-      if (ticket === previewEpoch && isCurrentInstance(container) && document.getElementById(`fb-read-${dockId}`) === readArea) {
-        readArea.textContent = `Read failed: ${String(error)}`;
+      if (ticket === previewEpoch && isCurrentInstance(container) && document.getElementById('file-reader-content') === content) {
+        content.textContent = `Read failed: ${String(error)}`;
       }
       return;
     }
-    if (ticket !== previewEpoch || !isCurrentInstance(container) || document.getElementById(`fb-read-${dockId}`) !== readArea) return;
-    if (String(text).includes('\0')) {
-      readArea.textContent = 'Binary file. Download it to view its contents.';
-      return;
-    }
-    readArea.innerHTML = '';
-    const pre = document.createElement('pre');
-    pre.className = 'fb-file-content';
-    pre.setAttribute('data-no-i18n', '');
-    pre.textContent = String(text);
-    readArea.appendChild(pre);
+    if (ticket !== previewEpoch || !isCurrentInstance(container) || document.getElementById('file-reader-content') !== content) return;
+    content.textContent = String(text).includes('\0') ? 'Binary file. Download it to view its contents.' : String(text);
+    document.getElementById('file-reader-copy')?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(String(text));
+        toast('ok', 'Content copied');
+      } catch (error) { toast('error', `Copy failed: ${String(error)}`); }
+    });
+    document.getElementById('file-reader-download')?.addEventListener('click', () => downloadFile(file, fullPath));
   }
 
   async function copyPath(fullPath) {
