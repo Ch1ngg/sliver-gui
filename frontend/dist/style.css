@@ -375,6 +375,7 @@ input::placeholder{color:var(--muted);}
 .lis-inline-alert{display:flex;align-items:center;gap:8px;margin-top:6px;color:var(--accent);font-size:10px;line-height:1.4;}
 .lis-inline-alert>span{flex:1;min-width:0;overflow-wrap:anywhere;}
 .lis-inline-alert .btn{flex:none;}
+.lis-profile-retry{display:flex;justify-content:flex-end;margin-top:6px;}
 .lis-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
 .lis-page [aria-invalid=true]{border-color:var(--accent)!important;}
 .lis-page [hidden]{display:none!important;}

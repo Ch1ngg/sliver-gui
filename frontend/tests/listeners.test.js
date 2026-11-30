@@ -80,6 +80,14 @@ test('validation covers ports, WG addressing, DNS names and HTTP duration/ACME r
   wg.tunnelIp = '100.64.0.999'; wg.keyExchangePort = wg.tcpCommsPort;
   assert.ok(ListenersUI.validate(wg).tunnelIp);
   assert.ok(ListenersUI.validate(wg).keyExchangePort);
+  for (const address of ['100.064.0.1', '01.2.3.4', '1.02.3.4', '1.2.3.04', '00.0.0.0']) {
+    wg.tunnelIp = address;
+    assert.ok(ListenersUI.validate(wg).tunnelIp, address);
+  }
+  for (const address of ['0.0.0.0', '100.64.0.1', '255.255.255.255']) {
+    wg.tunnelIp = address;
+    assert.equal(ListenersUI.validate(wg).tunnelIp, undefined, address);
+  }
   const dns = ListenersUI.defaults('dns');
   assert.ok(ListenersUI.validate(dns).domains);
   dns.domains = 'good.example, bad_domain.example';
@@ -107,6 +115,8 @@ test('stage validation requires current profile and enforces UTF-8 key sizes and
   assert.ok(ListenersUI.validate(stage, { profileStatus: 'ready', profileNames: ['one'] }).profileName);
   stage.profileName = 'one';
   assert.deepEqual(ListenersUI.validate(stage, { profileStatus: 'ready', profileNames: ['one'] }), {});
+  assert.equal(ListenersUI.validate(stage, { profileStatus: 'loading', profileNames: ['one'] }).profileName, 'Wait for the implant profile list to load.');
+  assert.equal(ListenersUI.validate(stage, { profileStatus: 'error', profileNames: [] }).profileName, 'Reload implant profiles before starting a TCP stage.');
   stage.aesKey = 'short'; stage.aesIv = 'also-short';
   let errors = ListenersUI.validate(stage, { profileStatus: 'ready', profileNames: ['one'] });
   assert.ok(errors.aesKey && errors.aesIv);
@@ -142,4 +152,20 @@ test('listeners UI uses unified APIs, script order, scoped styles and complete C
   for (const phrase of ['作业与监听器', '密钥交换和 TCP 通信必须使用不同端口', '请选择 ACME 或证书对，不能同时使用。', '不能同时启用 AES 和 RC4 加密。', '只会停止这些已复核的作业 ID。']) {
     assert.ok(i18n.includes(phrase), phrase);
   }
+});
+
+test('Recent events update even when no ordinary Event Log target exists', () => {
+  const main = fs.readFileSync(path.resolve(__dirname, '../dist/main.js'), 'utf8');
+  const start = main.indexOf('function renderEventsList()');
+  const end = main.indexOf('\n}', start) + 2;
+  assert.ok(start >= 0 && end > start);
+  const source = main.slice(start, end);
+  const events = [{ time: '12:00', type: 'job', detail: 'started' }];
+  let received = null;
+  const render = new Function('window', 'document', 'eventLog', 'esc', 'eventColor',
+    `${source}; return renderEventsList;`)(
+    { ListenersUI: { renderEvents(value) { received = value; } } },
+    { querySelectorAll() { return []; } }, events, value => String(value), () => '');
+  render();
+  assert.equal(received, events);
 });

@@ -281,3 +281,104 @@ test('late stop completion has no success toast after close', async t => {
   assert.equal(harness.toasts.length, 0);
   assert.equal(listCalls, 2);
 });
+
+test('stage cannot start after a successful profile load then retry failure, and recovers on retry', async t => {
+  let profileCalls = 0, startCalls = 0;
+  const harness = createHarness(t, {
+    ListJobs: async () => [],
+    ListImplantProfiles: async () => {
+      profileCalls++;
+      if (profileCalls === 1) return [{ name: 'initial-profile' }];
+      if (profileCalls === 2) throw new Error('inventory unavailable');
+      return [{ name: 'recovered-profile' }];
+    },
+    StartListener: async () => { startCalls++; return { job: { id: 1 } }; },
+  });
+  await ListenersUI.open();
+  harness.click(harness.page().querySelector('[data-lis-action="new"]'));
+  const kind = harness.document.getElementById('lis-kind');
+  kind.value = 'stage'; harness.change(kind);
+  await settle();
+  assert.equal(harness.document.getElementById('lis-profileName').value, 'initial-profile');
+  assert.equal(harness.document.getElementById('lis-start').disabled, false);
+
+  harness.click(harness.document.getElementById('lis-create-form').querySelector('[data-lis-action="retry-profiles"]'));
+  await settle();
+  assert.equal(profileCalls, 2);
+  assert.equal(harness.document.getElementById('lis-profileName').value, '');
+  assert.equal(harness.document.getElementById('lis-profileName-error').textContent, 'Reload implant profiles before starting a TCP stage.');
+  assert.equal(harness.document.getElementById('lis-start').disabled, true);
+  harness.submit(harness.document.getElementById('lis-create-form'));
+  await settle();
+  assert.equal(startCalls, 0);
+
+  harness.click(harness.document.getElementById('lis-create-form').querySelector('[data-lis-action="retry-profiles"]'));
+  await settle();
+  assert.equal(profileCalls, 3);
+  assert.equal(harness.document.getElementById('lis-profileName').value, 'recovered-profile');
+  assert.equal(harness.document.getElementById('lis-start').disabled, false);
+});
+
+test('failed HTTPS start clears the consumed certificate selection and retry uses a fresh token', async t => {
+  const requests = [];
+  let certificateCalls = 0;
+  const harness = createHarness(t, {
+    ListJobs: async () => [], ListImplantProfiles: async () => [], ListWebsites: async () => [],
+    ChooseCertificatePair: async () => {
+      certificateCalls++;
+      return { token: `token-${certificateCalls}`, certificateName: `cert-${certificateCalls}.pem`, keyName: `key-${certificateCalls}.pem` };
+    },
+    StartListener: async request => {
+      requests.push(request);
+      if (requests.length === 1) throw new Error('port already in use');
+      return { job: { id: 55 } };
+    },
+  });
+  await ListenersUI.open();
+  harness.click(harness.page().querySelector('[data-lis-action="new"]'));
+  const kind = harness.document.getElementById('lis-kind');
+  kind.value = 'https'; harness.change(kind);
+  await settle();
+  harness.click(harness.document.getElementById('lis-create-form').querySelector('[data-lis-action="choose-certificate"]'));
+  await settle();
+  assert.match(harness.document.getElementById('lis-create-root').innerHTML, /cert-1\.pem/);
+  harness.submit(harness.document.getElementById('lis-create-form'));
+  await settle();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].certificateToken, 'token-1');
+  assert.match(harness.document.getElementById('lis-form-error').textContent, /port already in use/);
+  assert.equal(harness.document.getElementById('lis-certificateToken-error').textContent, 'The previous certificate selection was cleared. Choose the pair again before retrying.');
+  assert.match(harness.document.getElementById('lis-create-root').innerHTML, /Optional PEM certificate and private key/);
+  assert.doesNotMatch(harness.document.getElementById('lis-create-root').innerHTML, /cert-1\.pem/);
+
+  harness.click(harness.document.getElementById('lis-create-form').querySelector('[data-lis-action="choose-certificate"]'));
+  await settle();
+  harness.submit(harness.document.getElementById('lis-create-form'));
+  await settle();
+  assert.deepEqual(requests.map(request => request.certificateToken), ['token-1', 'token-2']);
+});
+
+test('ACME enable and disable refresh domain and certificate descriptions with ARIA references', async t => {
+  const harness = createHarness(t, {
+    ListJobs: async () => [], ListImplantProfiles: async () => [], ListWebsites: async () => [],
+  });
+  await ListenersUI.open();
+  harness.click(harness.page().querySelector('[data-lis-action="new"]'));
+  const kind = harness.document.getElementById('lis-kind');
+  kind.value = 'https'; harness.change(kind);
+  await settle();
+  let acme = harness.document.getElementById('lis-acme');
+  acme.checked = true; harness.change(acme);
+  assert.match(harness.document.getElementById('lis-create-root').innerHTML, /Required for ACME issuance\./);
+  assert.match(harness.document.getElementById('lis-create-root').innerHTML, /Disabled while ACME is enabled/);
+  assert.match(harness.document.getElementById('lis-domain').getAttribute('aria-describedby'), /lis-domain-description/);
+  assert.equal(harness.document.getElementById('lis-create-form').querySelector('[data-lis-action="choose-certificate"]').disabled, true);
+
+  acme = harness.document.getElementById('lis-acme');
+  acme.checked = false; harness.change(acme);
+  assert.doesNotMatch(harness.document.getElementById('lis-create-root').innerHTML, /Required for ACME issuance\./);
+  assert.doesNotMatch(harness.document.getElementById('lis-create-root').innerHTML, /Disabled while ACME is enabled/);
+  assert.match(harness.document.getElementById('lis-create-root').innerHTML, /Optional PEM certificate and private key/);
+  assert.equal(harness.document.getElementById('lis-domain').getAttribute('aria-describedby'), 'lis-domain-error');
+  assert.equal(harness.document.getElementById('lis-create-form').querySelector('[data-lis-action="choose-certificate"]').disabled, false);
+});

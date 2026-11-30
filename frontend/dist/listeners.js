@@ -49,7 +49,8 @@
   }
   function isIPv4(value) {
     const octets = String(value || '').split('.');
-    return octets.length === 4 && octets.every(octet => /^\d{1,3}$/.test(octet) && Number(octet) >= 0 && Number(octet) <= 255);
+    return octets.length === 4 && octets.every(octet =>
+      (octet === '0' || /^[1-9]\d{0,2}$/.test(octet)) && Number(octet) <= 255);
   }
   function validPort(value) { return Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 65535; }
   function validSeconds(value) { return Number.isSafeInteger(Number(value)) && Number(value) >= 0 && Number(value) <= MAX_SECONDS; }
@@ -84,8 +85,12 @@
       if (draft.kind === 'https' && draft.acme && draft.certificateToken) errors.certificateToken = 'Choose ACME or a certificate pair, not both.';
     }
     if (draft.kind === 'stage') {
-      if (!String(draft.profileName || '').trim()) errors.profileName = 'Choose an implant profile for the stage payload.';
-      else if (options.profileStatus === 'ready' && !(options.profileNames || []).includes(draft.profileName)) errors.profileName = 'Choose a profile currently stored on this server.';
+      if (options.profileStatus !== 'ready') {
+        errors.profileName = options.profileStatus === 'error'
+          ? 'Reload implant profiles before starting a TCP stage.'
+          : 'Wait for the implant profile list to load.';
+      } else if (!String(draft.profileName || '').trim()) errors.profileName = 'Choose an implant profile for the stage payload.';
+      else if (!(options.profileNames || []).includes(draft.profileName)) errors.profileName = 'Choose a profile currently stored on this server.';
       if (!COMPRESSION.some(option => option[0] === draft.compression)) errors.compression = 'Choose a supported compression method.';
       const aesBytes = utf8Length(draft.aesKey), ivBytes = utf8Length(draft.aesIv), rc4Bytes = utf8Length(draft.rc4Key);
       if (draft.aesKey && draft.rc4Key) errors.form = 'AES and RC4 encryption cannot be enabled together.';
@@ -198,8 +203,9 @@
     }
     const profileOptions = create.profileNames.length ? create.profileNames.map(name => [name, name, true]) : [['', create.profileStatus === 'loading' ? 'Loading profiles…' : 'No profiles available']];
     const profileError = create.profileStatus === 'error' ? `<div class="lis-inline-alert" role="alert"><span>${escapeHTML(create.profileError || 'Unable to list implant profiles.')}</span><button class="btn small" type="button" data-lis-action="retry-profiles">Retry profile list</button></div>` : '';
+    const profileRetry = create.profileStatus === 'ready' ? '<div class="lis-profile-retry"><button class="btn small" type="button" data-lis-action="retry-profiles">Retry profile list</button></div>' : '';
     return `<section class="lis-protocol-section">${sectionLabel('Stage payload')}<div class="lis-grid">
-      <div>${selectField('Implant profile', 'profileName', profileOptions, 'The server generates this profile as the stage payload.')}${profileError}</div>
+      <div>${selectField('Implant profile', 'profileName', profileOptions, 'The server generates this profile as the stage payload.')}${profileError}${profileRetry}</div>
       ${selectField('Compression', 'compression', COMPRESSION, 'Applied before encryption and size prefixing.')}
     </div><div class="lis-encryption"><div><strong>Optional stage encryption</strong><small>Use AES or RC4, never both.</small></div><div class="lis-grid">
       ${field('AES key', 'aesKey', { type: 'password', placeholder: '16 or 32 UTF-8 bytes' })}
@@ -373,6 +379,7 @@
     } catch (error) {
       if (!isCreateCurrent(session, create) || request !== create.profileRequest) return;
       create.profileNames = []; create.profileStatus = 'error'; create.profileError = errorText(error);
+      if (create.draft.kind === 'stage') create.draft.profileName = '';
     }
     renderCreate(session, create);
   }
@@ -456,7 +463,15 @@
       await refreshJobs(session);
     } catch (error) {
       if (!isCreateCurrent(session, create)) return;
+      const hadCertificate = request.kind === 'https' && !!request.certificateToken;
       create.formError = `Unable to start listener: ${errorText(error)}`;
+      if (hadCertificate) {
+        create.draft.certificateToken = '';
+        create.certificatePair = null;
+        create.certificateRequest++;
+        create.certificateError = 'The previous certificate selection was cleared. Choose the pair again before retrying.';
+        renderCreate(session, create);
+      }
     } finally {
       if (isCreateCurrent(session, create)) {
         create.starting = false;
@@ -547,11 +562,13 @@
       if (!(control.name in create.draft)) return;
       create.draft[control.name] = control.type === 'checkbox' ? control.checked : control.value;
       create.formError = '';
-      if (control.name === 'acme' && control.checked) {
-        create.draft.certificateToken = '';
-        create.certificatePair = null;
-        create.certificateError = '';
-        create.certificateRequest++;
+      if (control.name === 'acme') {
+        if (control.checked) {
+          create.draft.certificateToken = '';
+          create.certificatePair = null;
+          create.certificateError = '';
+          create.certificateRequest++;
+        }
         renderCreate(session, create);
         return;
       }

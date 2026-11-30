@@ -301,13 +301,13 @@ function eventColor(type) {
   return 'var(--muted)';
 }
 function renderEventsList() {
+  window.ListenersUI?.renderEvents?.(eventLog);
   const targets = document.querySelectorAll('[data-events-list]');
   if (!targets.length) return;
   const rows = eventLog.length
     ? eventLog.map(e => `<div class="event-entry"><span class="event-time">${esc(e.time)}</span><span class="event-type" style="color:${eventColor(e.type)};font-weight:bold">${esc(e.type)}</span><span class="event-detail">${esc(e.detail)}</span></div>`).join('')
     : '<div style="padding:10px;color:var(--muted)">No events yet.</div>';
   targets.forEach(el => el.innerHTML = rows);
-  window.ListenersUI?.renderEvents?.(eventLog);
 }
 
 // ── Refresh all agents ─────────────────────────────────────────────────────
