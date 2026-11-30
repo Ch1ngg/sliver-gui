@@ -396,6 +396,7 @@ Pivot / 隧道（仅限会话）：
     'Delete content': '删除内容',
     'Delete hosted website?': '删除托管网站？',
     'Replace': '替换',
+    'Read': '读取',
     'Generate': '生成',
     'Build pipeline': '构建流程',
     'Generate implant': '生成植入体',

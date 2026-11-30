@@ -290,6 +290,21 @@ test('large reader uses exact ReadWebsiteContent RPC, copies real text and has n
   assert.deepEqual(harness.copied, ['<h1>你好</h1>\nsecond line']);
 });
 
+test('NUL-containing binary content shows a notice and never enables text copy', async t => {
+  const harness = createHarness(t, {
+    async ListWebsites() { return [{ id: '1', name: 'landing', paths: 1 }]; },
+    async GetWebsite(name) { return detail(name, [{ path: '/payload.bin', contentType: 'application/octet-stream', size: 8 }]); },
+    async ReadWebsiteContent() { return 'abc\0def'; },
+  });
+  await WebsitesUI.open(); harness.click(harness.action('select', 'landing')); await settle();
+  harness.click(harness.action('read', '/payload.bin')); await settle();
+  assert.equal(harness.document.getElementById('file-reader-content').textContent, 'Binary file. Download it to view its contents.');
+  const copy = harness.document.getElementById('file-reader-copy');
+  assert.equal(copy.disabled, true);
+  assert.equal(copy.listeners.click, undefined);
+  assert.deepEqual(harness.copied, []);
+});
+
 test('content over 2 MiB never calls the reader RPC', async t => {
   let reads = 0;
   const harness = createHarness(t, {
@@ -338,6 +353,36 @@ test('late detail responses cannot overwrite a newer site selection', async t =>
   first.resolve(detail('old', [{ path: '/old.txt', contentType: 'text/plain', size: 3 }])); await settle();
   assert.doesNotMatch(harness.document.getElementById('web-detail').innerHTML, /\/old\.txt/);
   assert.match(harness.document.getElementById('web-detail').innerHTML, /\/new\.txt/);
+});
+
+test('refresh removing a pending selection exits detail loading and ignores the old response', async t => {
+  const pending = deferred(); let lists = 0;
+  const harness = createHarness(t, {
+    async ListWebsites() { return ++lists === 1 ? [{ name: 'landing', paths: 1 }] : []; },
+    GetWebsite() { return pending.promise; },
+  });
+  await WebsitesUI.open(); harness.click(harness.action('select', 'landing'));
+  assert.match(harness.document.getElementById('web-detail').innerHTML, /Loading content metadata/);
+  harness.click(harness.action('refresh')); await settle();
+  assert.doesNotMatch(harness.document.getElementById('web-detail').innerHTML, /Loading content metadata/);
+  assert.match(harness.document.getElementById('web-detail').innerHTML, /Select a website/);
+  pending.resolve(detail('landing')); await settle();
+  assert.match(harness.document.getElementById('web-detail').innerHTML, /Select a website/);
+});
+
+test('refresh failure also exits pending detail loading and shows the list error', async t => {
+  const pending = deferred(); let lists = 0;
+  const harness = createHarness(t, {
+    async ListWebsites() { if (++lists === 1) return [{ name: 'landing', paths: 1 }]; throw new Error('refresh offline'); },
+    GetWebsite() { return pending.promise; },
+  });
+  await WebsitesUI.open(); harness.click(harness.action('select', 'landing'));
+  harness.click(harness.action('refresh')); await settle();
+  assert.match(harness.document.getElementById('web-site-list').innerHTML, /refresh offline/);
+  assert.doesNotMatch(harness.document.getElementById('web-detail').innerHTML, /Loading content metadata/);
+  assert.match(harness.document.getElementById('web-detail').innerHTML, /Select a website/);
+  pending.resolve(detail('landing')); await settle();
+  assert.match(harness.document.getElementById('web-detail').innerHTML, /Select a website/);
 });
 
 test('late inventory and picker results cannot cross close/reopen boundaries', async t => {

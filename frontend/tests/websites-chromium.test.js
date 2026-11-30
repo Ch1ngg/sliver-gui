@@ -173,10 +173,12 @@ test('Chromium mock renders desktop, narrow and Chinese workbench without live R
     heading: document.getElementById('web-heading').textContent,
     create: document.querySelector('[data-web-action="new"]').textContent,
     deleteSite: document.querySelector('[data-web-action="delete-site"]').textContent,
+    rowActions: [...document.querySelectorAll('.web-row-actions button')].map(node => node.textContent),
     headers: [...document.querySelectorAll('.web-table th')].map(node => node.textContent),
   }))()`);
   assert.equal(chinese.heading, '托管网站'); assert.equal(chinese.create, '+ 创建网站'); assert.equal(chinese.deleteSite, '删除网站');
   assert.deepEqual(chinese.headers, ['路径', '类型', '大小', '操作']);
+  assert.deepEqual(chinese.rowActions, ['读取', '替换', '删除']);
   await cdp.evaluate(`document.querySelector('[data-web-action="add"]').click()`);
   const chineseDialog = await cdp.evaluate(`(() => ({
     title: document.getElementById('web-content-title').textContent,

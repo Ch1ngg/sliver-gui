@@ -188,6 +188,7 @@
       session.selectedName = next;
       session.detail = null;
       session.detailError = '';
+      session.loadingDetail = false;
       session.loadingList = false;
       renderList(session);
       renderDetail(session);
@@ -198,6 +199,7 @@
       session.selectedName = '';
       session.detail = null;
       session.detailError = '';
+      session.loadingDetail = false;
       session.detailRequest++;
       session.listError = errorText(error);
     } finally {
@@ -455,6 +457,10 @@
       }
       if (!isReaderCurrent(reader)) return;
       text = String(text == null ? '' : text);
+      if (text.includes('\0')) {
+        element.textContent = 'Binary file. Download it to view its contents.';
+        return;
+      }
       element.textContent = text;
       const copy = document.getElementById('file-reader-copy');
       if (copy) copy.disabled = false;
