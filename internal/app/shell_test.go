@@ -59,6 +59,13 @@ func TestGetSessionTextEncoding(t *testing.T) {
 	}
 }
 
+func TestStartInteractiveShellStreamUnknownTunnel(t *testing.T) {
+	a := &App{}
+	if err := a.StartInteractiveShellStream("missing"); err == nil {
+		t.Fatal("StartInteractiveShellStream(missing) succeeded, want not-found error")
+	}
+}
+
 func TestGetSessionTextEncodingDefaultsToUTF8(t *testing.T) {
 	a := &App{}
 	if got := a.GetSessionTextEncoding("missing"); got != "utf-8" {

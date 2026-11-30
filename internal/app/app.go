@@ -310,7 +310,15 @@ func eventPayload(event *clientpb.Event) map[string]interface{} {
 		// text payload may expose display data; protobuf and unknown events do not.
 		dataKind = "binary"
 		switch event.EventType {
-		case "client-toast", "external-build-failed", "external-build-completed":
+		// Sliver constructs these Data payloads from names, UUID strings,
+		// human-readable progress, or WireGuard configuration text.
+		case "client-toast",
+			"canary", "watchtower",
+			"build", "build-completed", "profile", "website", "loot-added",
+			"external-build", "external-acknowledge", "external-build-failed", "external-build-completed",
+			"traffic-encoder-test-progress",
+			"crackstation-connected", "crackstation-disconnected",
+			"wireguard-newpeer", "multiplayer-wireguard-newpeer", "multiplayer-wireguard-removed":
 			data = decodeText(event.Data)
 			dataKind = "text"
 		}

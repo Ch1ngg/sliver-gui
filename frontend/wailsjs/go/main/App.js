@@ -814,6 +814,10 @@ export function StartInteractiveShell(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartInteractiveShell'](arg1, arg2, arg3);
 }
 
+export function StartInteractiveShellStream(arg1) {
+  return window['go']['main']['App']['StartInteractiveShellStream'](arg1);
+}
+
 export function StartMTLSListener(arg1) {
   return window['go']['main']['App']['StartMTLSListener'](arg1);
 }

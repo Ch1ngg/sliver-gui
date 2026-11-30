@@ -1900,8 +1900,8 @@ async function openInteractiveShell(agentId, obj) {
     return appendOut(agentId, `[error] could not start shell: ${e}`, 'err');
   }
 
-  // No awaits after StartInteractiveShell: install decoder and stream handlers
-  // in this turn so the first output and an immediate close cannot be missed.
+  // Start only creates the backend stream. Install decoder and listeners before
+  // the explicit ready call allows its relay to emit the first output or close.
   const dockId = `shell-${tid}`;
   shellDecoders.set(tid, createShellDecoder(encoding));
   const evtOut = `sliver:shell:${tid}`, evtClose = `sliver:shell-closed:${tid}`;
@@ -1944,7 +1944,14 @@ async function openInteractiveShell(agentId, obj) {
     if (inEl) inEl.disabled = true;
     if (window.runtime){ window.runtime.EventsOff(evtOut); window.runtime.EventsOff(evtClose); }
   };
-  if (window.runtime) { window.runtime.EventsOn(evtOut, onData); window.runtime.EventsOn(evtClose, onClose); }
+  if (window.runtime) {
+    window.runtime.EventsOn(evtOut, onData);
+    window.runtime.EventsOn(evtClose, onClose);
+    App().StartInteractiveShellStream(tid).catch(e => {
+      append(`\n[shell stream error] ${e}\n`);
+      onClose();
+    });
+  }
   if (inEl) {
     inEl.addEventListener('keydown', async e => {
       if (e.key !== 'Enter') return;

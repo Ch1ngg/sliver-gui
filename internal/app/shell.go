@@ -20,13 +20,14 @@ import (
 // Wiring:
 //   backend -> frontend : runtime event "sliver:shell:<tunnelID>" with base64 bytes
 //   backend -> frontend : runtime event "sliver:shell-closed:<tunnelID>"
-//   frontend -> backend : SendShellData / ResizeShell / StopInteractiveShell
+//   frontend -> backend : StartInteractiveShellStream / SendShellData / ResizeShell / StopInteractiveShell
 
 type shellHandle struct {
 	tunnelID  uint64
 	sessionID string
 	stream    rpcpb.SliverRPC_TunnelDataClient
 	cancel    context.CancelFunc
+	relayOnce sync.Once
 	seq       uint64
 	mu        sync.Mutex
 }
@@ -115,29 +116,43 @@ func (a *App) StartInteractiveShell(sessionID, shellPath string, enablePTY bool)
 
 	a.audit.log("shell", sessionID, fmt.Sprintf("tunnel=%d pty=%v", tunnelID, enablePTY))
 
-	// Pump implant output -> frontend.
-	go func() {
-		outEvent := fmt.Sprintf("sliver:shell:%d", tunnelID)
-		closeEvent := fmt.Sprintf("sliver:shell-closed:%d", tunnelID)
-		for {
-			td, rerr := stream.Recv()
-			if rerr != nil {
-				runtime.EventsEmit(a.ctx, closeEvent)
-				a.cleanupShell(fmt.Sprintf("%d", tunnelID))
-				return
-			}
-			if len(td.Data) > 0 {
-				runtime.EventsEmit(a.ctx, outEvent, base64.StdEncoding.EncodeToString(td.Data))
-			}
-			if td.Closed {
-				runtime.EventsEmit(a.ctx, closeEvent)
-				a.cleanupShell(fmt.Sprintf("%d", tunnelID))
-				return
-			}
-		}
-	}()
-
+	// The receive loop starts only after the frontend confirms its listeners are
+	// installed. Until then gRPC buffers output without any Wails event emission.
 	return fmt.Sprintf("%d", tunnelID), nil
+}
+
+// StartInteractiveShellStream starts the relay after frontend EventsOn calls.
+// sync.Once makes repeated ready notifications harmless.
+func (a *App) StartInteractiveShellStream(tunnelID string) error {
+	a.advMu.Lock()
+	h := a.shells[tunnelID]
+	a.advMu.Unlock()
+	if h == nil {
+		return fmt.Errorf("shell %s not found", tunnelID)
+	}
+	h.relayOnce.Do(func() { go a.relayShell(h) })
+	return nil
+}
+
+func (a *App) relayShell(h *shellHandle) {
+	tunnelID := fmt.Sprintf("%d", h.tunnelID)
+	outEvent := fmt.Sprintf("sliver:shell:%d", h.tunnelID)
+	closeEvent := fmt.Sprintf("sliver:shell-closed:%d", h.tunnelID)
+	defer a.cleanupShell(tunnelID)
+	for {
+		td, err := h.stream.Recv()
+		if err != nil {
+			runtime.EventsEmit(a.ctx, closeEvent)
+			return
+		}
+		if len(td.Data) > 0 {
+			runtime.EventsEmit(a.ctx, outEvent, base64.StdEncoding.EncodeToString(td.Data))
+		}
+		if td.Closed {
+			runtime.EventsEmit(a.ctx, closeEvent)
+			return
+		}
+	}
 }
 
 // SendShellData forwards operator keystrokes (base64-encoded) to the shell.

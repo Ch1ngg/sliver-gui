@@ -288,7 +288,15 @@ func TestEventPayloadPreservesOtherEvents(t *testing.T) {
 
 func TestEventPayloadExplicitTextData(t *testing.T) {
 	text := "解码失败：\ufffd\n完成 ✓"
-	for _, eventType := range []string{"client-toast", "external-build-failed", "external-build-completed"} {
+	for _, eventType := range []string{
+		"client-toast",
+		"canary", "watchtower",
+		"build", "build-completed", "profile", "website", "loot-added",
+		"external-build", "external-acknowledge", "external-build-failed", "external-build-completed",
+		"traffic-encoder-test-progress",
+		"crackstation-connected", "crackstation-disconnected",
+		"wireguard-newpeer", "multiplayer-wireguard-newpeer", "multiplayer-wireguard-removed",
+	} {
 		t.Run(eventType, func(t *testing.T) {
 			payload := eventPayload(&clientpb.Event{EventType: eventType, Data: []byte(text)})
 			if payload["dataKind"] != "text" || payload["data"] != text {
@@ -302,7 +310,7 @@ func TestEventPayloadBinaryDataNeverBecomesDisplayText(t *testing.T) {
 	// This is valid protobuf (field 1, length 13) made entirely from bytes that
 	// the previous frontend heuristic could mistake for printable text.
 	raw := append([]byte{0x0a, 0x0d}, []byte("abcdefghijklm")...)
-	for _, eventType := range []string{"beacon-taskresult", "session-connected", "unknown-event"} {
+	for _, eventType := range []string{"beacon-taskresult", "ai-conversation", "crack-status", "crack-benchmark", "session-connected", "unknown-event"} {
 		t.Run(eventType, func(t *testing.T) {
 			payload := eventPayload(&clientpb.Event{EventType: eventType, Data: raw})
 			if payload["dataKind"] != "binary" || payload["data"] != "" {

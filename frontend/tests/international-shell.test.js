@@ -100,7 +100,7 @@ function createBrowserComponent(encoding = 'utf-8', hooks = {}) {
   const listeners = new Map();
   let nextTunnel = 40;
   const sent = [];
-  const calls = { encoding: 0, start: 0 };
+  const calls = { encoding: 0, start: 0, ready: 0, order: [] };
   const app = {
     ListSavedConfigs: async () => [],
     AppVersion: async () => null,
@@ -113,17 +113,25 @@ function createBrowserComponent(encoding = 'utf-8', hooks = {}) {
     },
     StartInteractiveShell: async () => {
       calls.start++;
+      calls.order.push('start');
       const tunnelID = String(++nextTunnel);
       if (hooks.onStart) hooks.onStart(tunnelID);
       return tunnelID;
+    },
+    StartInteractiveShellStream: async tunnelID => {
+      calls.ready++;
+      calls.order.push('ready');
+      if (hooks.readyError) throw new Error(hooks.readyError);
+      if (hooks.onReady) hooks.onReady(tunnelID);
     },
     SendShellData: async (tunnelID, data) => { sent.push({ tunnelID, data }); },
     StopInteractiveShell: async () => {},
   };
   const runtime = {
-    EventsOn(name, listener) { listeners.set(name, listener); },
+    EventsOn(name, listener) { calls.order.push(`on:${name}`); listeners.set(name, listener); },
     EventsOff(name) { listeners.delete(name); },
     emit(name, ...args) {
+      calls.order.push(`emit:${name}`);
       const listener = listeners.get(name);
       if (listener) listener(...args);
     },
@@ -169,32 +177,38 @@ function createBrowserComponent(encoding = 'utf-8', hooks = {}) {
 
 function b64(bytes) { return Buffer.from(bytes).toString('base64'); }
 
-test('encoding query completes before startup and immediate output and close are handled', async () => {
+test('encoding query and ready handshake order precede immediate output and close', async () => {
   let resolveEncoding;
   const browser = createBrowserComponent('utf-8', {
     getEncoding: () => new Promise(resolve => { resolveEncoding = resolve; }),
-    onStart: tunnelID => {
-      setTimeout(() => {
-        browser.runtime.emit(`sliver:shell:${tunnelID}`, b64(Buffer.from('early> ', 'utf8')));
-        browser.runtime.emit(`sliver:shell-closed:${tunnelID}`);
-      }, 0);
+    onReady: tunnelID => {
+      browser.runtime.emit(`sliver:shell:${tunnelID}`, b64(Buffer.from('early> ', 'utf8')));
+      browser.runtime.emit(`sliver:shell-closed:${tunnelID}`);
     },
   });
 
   const opening = browser.run('openInteractiveShell("agent-1", { hostname: "target", os: "windows" })');
   assert.equal(browser.calls.encoding, 1);
   assert.equal(browser.calls.start, 0);
+  assert.equal(browser.calls.ready, 0);
   assert.equal(browser.run('shellDecoders.size'), 0);
 
   resolveEncoding('utf-8');
   await opening;
-  await new Promise(resolve => setImmediate(resolve));
   const tunnelID = browser.tunnelID();
+  const outputEvent = `sliver:shell:${tunnelID}`;
+  const closeEvent = `sliver:shell-closed:${tunnelID}`;
+  const readyIndex = browser.calls.order.indexOf('ready');
   assert.equal(browser.calls.start, 1);
+  assert.equal(browser.calls.ready, 1);
+  assert.ok(browser.calls.order.indexOf(`on:${outputEvent}`) < readyIndex);
+  assert.ok(browser.calls.order.indexOf(`on:${closeEvent}`) < readyIndex);
+  assert.ok(readyIndex < browser.calls.order.indexOf(`emit:${outputEvent}`));
+  assert.ok(readyIndex < browser.calls.order.indexOf(`emit:${closeEvent}`));
   assert.equal(browser.shellOutput(tunnelID), 'early> \n[*] shell closed\n');
   assert.equal(browser.run('shellDecoders.size'), 0);
-  assert.equal(browser.runtime.has(`sliver:shell:${tunnelID}`), false);
-  assert.equal(browser.runtime.has(`sliver:shell-closed:${tunnelID}`), false);
+  assert.equal(browser.runtime.has(outputEvent), false);
+  assert.equal(browser.runtime.has(closeEvent), false);
 });
 
 test('interactive shell decodes a GB18030 character split across Base64 chunks', async () => {
@@ -243,12 +257,31 @@ test('shell close flushes pending bytes and removes decoder and event state', as
   assert.equal(browser.shellOutput(tunnelID), '\ufffd\n[*] shell closed\n');
 });
 
-test('Wails facade exposes only the pre-start session encoding query', () => {
+test('ready failure closes the shell UI and clears decoder and listeners', async () => {
+  const browser = createBrowserComponent('utf-8', { readyError: 'relay unavailable' });
+  const tunnelID = await browser.openShell();
+  await Promise.resolve();
+  assert.match(browser.shellOutput(tunnelID), /shell stream error.*relay unavailable/s);
+  assert.match(browser.shellOutput(tunnelID), /shell closed/);
+  assert.equal(browser.document.getElementById(`sh-in-${tunnelID}`).disabled, true);
+  assert.equal(browser.run('shellDecoders.size'), 0);
+  assert.equal(browser.runtime.has(`sliver:shell:${tunnelID}`), false);
+  assert.equal(browser.runtime.has(`sliver:shell-closed:${tunnelID}`), false);
+});
+
+test('Wails facade includes ready handshake and its generated model declarations', () => {
   const js = fs.readFileSync(path.join(__dirname, '../wailsjs/go/main/App.js'), 'utf8');
   const declarations = fs.readFileSync(path.join(__dirname, '../wailsjs/go/main/App.d.ts'), 'utf8');
+  const models = fs.readFileSync(path.join(__dirname, '../wailsjs/go/models.ts'), 'utf8');
   assert.match(js, /export function GetSessionTextEncoding\(arg1\)/);
   assert.match(js, /\['GetSessionTextEncoding'\]\(arg1\)/);
   assert.match(declarations, /export function GetSessionTextEncoding\(arg1:string\):Promise<string>;/);
+  assert.match(js, /export function StartInteractiveShellStream\(arg1\)/);
+  assert.match(js, /\['StartInteractiveShellStream'\]\(arg1\)/);
+  assert.match(declarations, /export function StartInteractiveShellStream\(arg1:string\):Promise<void>;/);
+  assert.match(declarations, /import \{main\} from '\.\.\/models';/);
+  assert.match(models, /export namespace main \{/);
+  assert.match(models, /export class BuildInfo \{/);
   assert.doesNotMatch(js, /InteractiveShellEncoding/);
   assert.doesNotMatch(declarations, /InteractiveShellEncoding/);
 });

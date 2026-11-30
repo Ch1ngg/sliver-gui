@@ -11,10 +11,11 @@ dist/
 *.so
 *.dylib
 
-# Wails generated bindings/dev artifacts. Keep the application facade under
-# review while continuing to ignore runtime and generated model churn.
+# Wails generated bindings/dev artifacts. Keep the application facade and its
+# model declarations under review while ignoring runtime/dev-only artifacts.
 frontend/wailsjs/**
 !frontend/wailsjs/go/
+!frontend/wailsjs/go/models.ts
 !frontend/wailsjs/go/main/
 !frontend/wailsjs/go/main/App.js
 !frontend/wailsjs/go/main/App.d.ts

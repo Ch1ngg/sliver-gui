@@ -408,6 +408,8 @@ export function StartHTTPListener(arg1:main.StartHTTPReq):Promise<void>;
 
 export function StartInteractiveShell(arg1:string,arg2:string,arg3:boolean):Promise<string>;
 
+export function StartInteractiveShellStream(arg1:string):Promise<void>;
+
 export function StartMTLSListener(arg1:main.StartMTLSReq):Promise<void>;
 
 export function StartMonitor():Promise<void>;
