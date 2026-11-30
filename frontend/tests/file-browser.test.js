@@ -244,7 +244,7 @@ function createBrowser(options = {}) {
     element.setAttribute('id', id);
     document.body.appendChild(element);
   }
-  const calls = { roots: [], list: [], read: [], download: [], move: [], delete: [], clipboard: [], prompts: [], confirms: [] };
+  const calls = { roots: [], list: [], read: [], download: [], move: [], delete: [], clipboard: [], prompts: [], confirms: [], choose: [], upload: [], mkdir: [], writeText: [], textDialogs: [] };
   const toasts = [];
   const openTabs = {};
   const app = {
@@ -268,6 +268,22 @@ function createBrowser(options = {}) {
     },
     MoveFile: async (sessionID, source, destination) => { calls.move.push([sessionID, source, destination]); },
     FileBrowserDelete: async (sessionID, remotePath) => { calls.delete.push([sessionID, remotePath]); },
+    ChooseLocalFile: async title => {
+      calls.choose.push([title]);
+      return options.chooseImpl ? options.chooseImpl(title) : options.localPath || '';
+    },
+    UploadFileFrom: async (sessionID, localPath, remotePath) => {
+      calls.upload.push([sessionID, localPath, remotePath]);
+      if (options.uploadImpl) return options.uploadImpl(sessionID, localPath, remotePath);
+    },
+    MakeDirectory: async (sessionID, remotePath) => {
+      calls.mkdir.push([sessionID, remotePath]);
+      if (options.mkdirImpl) return options.mkdirImpl(sessionID, remotePath);
+    },
+    WriteRemoteTextFile: async (sessionID, remotePath, content) => {
+      calls.writeText.push([sessionID, remotePath, content]);
+      if (options.writeTextImpl) return options.writeTextImpl(sessionID, remotePath, content);
+    },
   };
   const context = vm.createContext({
     window: { go: { main: { App: app } }, innerWidth: 480, innerHeight: 700 },
@@ -283,6 +299,11 @@ function createBrowser(options = {}) {
     esc: value => value == null ? '' : String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
     fmtSize: value => `${value} B`,
     toast: (type, message) => { toasts.push({ type, message }); },
+    uiDialog: async dialogOptions => {
+      calls.textDialogs.push(dialogOptions);
+      if (Array.isArray(options.textDialogValues)) return options.textDialogValues.shift();
+      return options.textDialogValue === undefined ? { name: 'notes.txt', content: 'text content' } : options.textDialogValue;
+    },
     uiPrompt: async (message, defaultValue, promptOptions) => {
       calls.prompts.push({ message, defaultValue, options: promptOptions });
       if (Array.isArray(options.promptValues)) return options.promptValues.shift();
@@ -318,6 +339,7 @@ function createBrowser(options = {}) {
     preview: () => document.getElementById('fb-preview-files-target'),
     readArea: () => document.getElementById('file-reader-content'),
     rows: () => document.getElementById('fb-dock-files-target').querySelectorAll('.fb-item'),
+    list: () => document.getElementById('fb-list-files-target'),
     row(name) {
       const row = document.getElementById('fb-dock-files-target').querySelectorAll('.fb-item')
         .find(item => item.querySelector('.fb-name')?.textContent === name);
@@ -482,7 +504,8 @@ test('quoted, backslashed and Unicode paths reach every file and directory actio
   assert.equal(browser.calls.confirms.length, 1);
 
   await browser.row(specialDir).fire('contextmenu');
-  assert.deepEqual(browser.menu().querySelectorAll('.fb-context-item').map(node => node.textContent), ['Open', 'Copy path']);
+  assert.deepEqual(browser.menu().querySelectorAll('.fb-context-item').map(node => node.textContent),
+    ['Open', 'Copy path', 'Upload here', 'New folder', 'New text file']);
   await browser.menuButton('copy').click();
   await flush();
   assert.deepEqual(browser.calls.clipboard.at(-1), dirPath);
@@ -490,6 +513,178 @@ test('quoted, backslashed and Unicode paths reach every file and directory actio
   await browser.menuButton('open').click();
   await flush();
   assert.deepEqual(browser.calls.list.at(-1), ['target', dirPath]);
+});
+
+test('directory rows and blank list create/upload into the active directory and refresh it', async () => {
+  const browser = createBrowser({
+    os: 'windows',
+    localPath: 'C:\\Users\\operator\\报告.txt',
+    promptValue: '新建目录',
+    textDialogValue: { name: '笔记.txt', content: '第一行\n第二行 雪\n' },
+    listings: {
+      '.': { path: 'C:\\work', files: [dir('child')] },
+      'C:\\work': { path: 'C:\\work', files: [dir('child')] },
+    },
+  });
+  await browser.open();
+  assert.deepEqual(browser.calls.list, [['target', '.']]);
+  await browser.list().fire('contextmenu', { clientX: 15, clientY: 20 });
+  assert.deepEqual(browser.menu().querySelectorAll('.fb-context-item').map(node => node.textContent),
+    ['Upload here', 'New folder', 'New text file']);
+  await browser.menuButton('upload').click();
+  await flush();
+  assert.deepEqual(browser.calls.choose, [['Select file to upload']]);
+  assert.deepEqual(browser.calls.upload, [['target', 'C:\\Users\\operator\\报告.txt', 'C:\\work\\报告.txt']]);
+  assert.deepEqual(browser.calls.list.at(-1), ['target', 'C:\\work']);
+
+  await browser.row('child').fire('contextmenu');
+  await browser.menuButton('mkdir').click();
+  await flush();
+  assert.deepEqual(browser.calls.mkdir, [['target', 'C:\\work\\新建目录']]);
+  assert.equal(browser.calls.list.filter(call => call[1] === 'C:\\work').length, 2);
+
+  await browser.list().fire('contextmenu');
+  await browser.menuButton('new-text').click();
+  await flush();
+  assert.deepEqual(browser.calls.writeText, [['target', 'C:\\work\\笔记.txt', '第一行\n第二行 雪\n']]);
+  assert.equal(browser.calls.textDialogs[0].textarea, true);
+  assert.equal(browser.calls.list.filter(call => call[1] === 'C:\\work').length, 3);
+  assert.equal(browser.menu(), null, 'choosing an action closes its context menu');
+});
+
+test('new text dialog exposes filename and multiline content and writes exact empty or Unicode text', async () => {
+  const created = [];
+  const browser = createBrowser({
+    realUiPrompt: true,
+    listImpl: () => ({ path: '/', files: created.map(name => file(name, 0)) }),
+    writeTextImpl: (_session, remotePath, content) => { created.push(remotePath.slice(1)); return content; },
+    readImpl: async () => '',
+  });
+  await browser.open();
+  await browser.list().fire('contextmenu');
+  const pending = browser.menuButton('new-text').click();
+  await flush();
+  const filename = browser.document.getElementById('ui-dlg-input');
+  const textarea = browser.document.getElementById('ui-dlg-textarea');
+  assert.ok(filename);
+  assert.ok(textarea);
+  filename.value = '空 & 雪.txt';
+  textarea.value = '';
+  await browser.document.getElementById('ui-dlg-ok').click();
+  await pending;
+  await flush();
+  assert.deepEqual(browser.calls.writeText, [['target', '/空 & 雪.txt', '']]);
+  await browser.row('空 & 雪.txt').fire('dblclick');
+  await flush();
+  assert.deepEqual(browser.calls.read.at(-1), ['target', '/空 & 雪.txt']);
+
+  await browser.list().fire('contextmenu');
+  const second = browser.menuButton('new-text').click();
+  await flush();
+  browser.document.getElementById('ui-dlg-input').value = 'unicode.txt';
+  const content = browser.document.getElementById('ui-dlg-textarea');
+  content.value = '你好\n🌍\n';
+  await content.fire('keydown', { key: 'Enter', target: content });
+  assert.ok(browser.document.getElementById('ui-dlg-textarea'), 'Enter in textarea does not submit');
+  await browser.document.getElementById('ui-dlg-ok').click();
+  await second;
+  await flush();
+  assert.deepEqual(browser.calls.writeText.at(-1), ['target', '/unicode.txt', '你好\n🌍\n']);
+});
+
+test('new folder and new text reject every invalid basename without RPC or refresh', async () => {
+  const invalid = ['../outside', '..\\outside', 'nested/name', 'nested\\name', '.', '..', '', '/absolute', 'C:', 'C:outside'];
+  const localPaths = ['/tmp/folder/', 'C:', '..'];
+  const browser = createBrowser({
+    promptValues: [...invalid],
+    textDialogValues: invalid.map(name => ({ name, content: 'must not upload' })),
+    chooseImpl: async () => localPaths.shift(),
+    listings: { '/': { path: '/', files: [] } },
+  });
+  await browser.open();
+  for (const action of ['mkdir', 'new-text']) {
+    for (let i = 0; i < invalid.length; i++) {
+      await browser.list().fire('contextmenu');
+      await browser.menuButton(action).click();
+      await flush();
+    }
+  }
+  assert.equal(browser.calls.mkdir.length, 0);
+  assert.equal(browser.calls.writeText.length, 0);
+  for (let i = 0; i < 3; i++) {
+    await browser.list().fire('contextmenu');
+    await browser.menuButton('upload').click();
+    await flush();
+  }
+  assert.equal(browser.calls.upload.length, 0);
+  assert.equal(browser.calls.list.length, 1);
+  assert.equal(browser.toasts.filter(item => /Invalid file name/.test(item.message)).length, invalid.length * 2 + 3);
+});
+
+test('root and blank Computer menus disable current-directory mutations', async () => {
+  const browser = createBrowser({
+    os: 'windows', localPath: '/tmp/never.txt', promptValue: 'never',
+    listings: { '.': { path: '.', files: [] } },
+  });
+  await browser.open();
+  await browser.button('root').click();
+  await flush();
+  await browser.list().fire('contextmenu');
+  for (const action of ['upload', 'mkdir', 'new-text']) {
+    assert.equal(browser.menuButton(action).disabled, true);
+    await browser.menuButton(action).click();
+  }
+  await browser.rows()[0].fire('contextmenu');
+  for (const action of ['upload', 'mkdir', 'new-text']) assert.equal(browser.menuButton(action).disabled, true);
+  await flush();
+  assert.equal(browser.calls.choose.length, 0);
+  assert.equal(browser.calls.mkdir.length, 0);
+  assert.equal(browser.calls.writeText.length, 0);
+});
+
+test('deferred picker and mutation from a closed instance cannot upload, toast or refresh a reopened tab', async () => {
+  const picker = deferred();
+  const browser = createBrowser({
+    chooseImpl: () => picker.promise,
+    listings: { '/': { path: '/', files: [file('current.txt')] } },
+  });
+  await browser.open();
+  await browser.list().fire('contextmenu');
+  const pending = browser.menuButton('upload').click();
+  await browser.close();
+  await browser.open();
+  const listsAfterReopen = browser.calls.list.length;
+  picker.resolve('/tmp/stale.txt');
+  await pending;
+  await flush();
+  assert.equal(browser.calls.upload.length, 0);
+  assert.equal(browser.calls.list.length, listsAfterReopen);
+  assert.equal(browser.toasts.length, 0);
+  assert.ok(browser.row('current.txt'));
+});
+
+test('a completed mutation refreshes only if its original directory is still active', async () => {
+  const mkdir = deferred();
+  const browser = createBrowser({
+    promptValue: 'created', mkdirImpl: () => mkdir.promise,
+    listings: {
+      '/': { path: '/', files: [dir('other')] },
+      '/other': { path: '/other', files: [] },
+    },
+  });
+  await browser.open();
+  await browser.list().fire('contextmenu');
+  const pending = browser.menuButton('mkdir').click();
+  await flush();
+  await browser.row('other').fire('dblclick');
+  await flush();
+  const listCount = browser.calls.list.length;
+  mkdir.resolve();
+  await pending;
+  await flush();
+  assert.deepEqual(browser.calls.mkdir, [['target', '/created']]);
+  assert.equal(browser.calls.list.length, listCount);
+  assert.equal(browser.dock().querySelector('#fb-address-files-target').textContent, '/›other');
 });
 
 test('stale file reads cannot replace the newer selection', async () => {
@@ -731,7 +926,7 @@ test('browser mock exposes aligned Size/Mode columns and responsive gap styles',
 
 test('Chinese file-browser copy is natural and obsolete console-only download text is gone', () => {
   const i18n = fs.readFileSync(path.join(__dirname, '../dist/i18n.js'), 'utf8');
-  for (const phrase of ['文件超过 2 MiB，无法在此预览。请下载后查看。', '路径已复制', '二进制文件无法在此预览，请下载后查看。', '确定删除']) {
+  for (const phrase of ['文件超过 2 MiB，无法在此预览。请下载后查看。', '路径已复制', '二进制文件无法在此预览，请下载后查看。', '确定删除', '上传到当前目录', '新建文件夹', '新建文本文件', '文件名无效。请输入不含路径分隔符的基本名称。']) {
     assert.ok(i18n.includes(phrase), phrase);
   }
   assert.doesNotMatch(browserSource, /use 'download|session console/);

@@ -660,6 +660,9 @@ input::placeholder{color:var(--muted);}
 .fb-context-item { display: block; width: 100%; padding: 7px 10px; color: var(--text); background: none; border: 0; border-radius: 4px; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
 .fb-context-item:hover, .fb-context-item:focus-visible { background: var(--panel-alt); outline: none; }
 .fb-context-item.danger { color: var(--accent); }
+.fb-context-item[disabled] { opacity: .4; cursor: default; }
+.fb-context-item[disabled]:hover { background: none; }
+.fb-new-text-content { display: block; width: 100%; min-width: min(360px, 72vw); height: 180px; box-sizing: border-box; resize: vertical; margin-top: 10px; padding: 8px 9px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 5px; font: 12px/1.5 var(--mono); }
 
 /* ── Process Browser (Task Manager-style) ─────────────────────────────────── */
 .proc-browser { font-family: var(--font, 'Segoe UI', sans-serif); font-size: 12px; display: flex; flex-direction: column; height: 100%; }

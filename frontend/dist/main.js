@@ -60,30 +60,34 @@ function toast(type, msg, dur=3000) {
 // without ever showing a dialog — silently killing any action guarded by them
 // (Kill agent, Delete build, Rename session). These are pure-DOM and work on
 // every platform. Both return a Promise.
-function uiDialog({ title, message, input, placeholder, okLabel = 'OK', danger = false }) {
+function uiDialog({ title, message, input, placeholder, textarea = false, okLabel = 'OK', danger = false }) {
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)';
     const inputHtml = input
       ? '<input id="ui-dlg-input" type="text" style="width:100%;box-sizing:border-box;margin-top:10px;padding:7px 9px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:5px;font-size:13px">'
       : '';
+    const textareaHtml = textarea
+      ? '<textarea id="ui-dlg-textarea" class="fb-new-text-content" aria-label="Content" placeholder="Content"></textarea>'
+      : '';
     ov.innerHTML = `<div role="dialog" aria-modal="true" ${title ? 'aria-labelledby="ui-dlg-title"' : 'aria-label="Confirmation"'} style="min-width:300px;max-width:440px;background:var(--panel,var(--bg));border:1px solid var(--border);border-radius:8px;padding:18px 18px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4)">
       ${title ? `<div id="ui-dlg-title" style="font-weight:600;font-size:13.5px;margin-bottom:6px">${title}</div>` : ''}
-      <div style="font-size:13px;color:var(--muted)">${message}</div>${inputHtml}
+      <div style="font-size:13px;color:var(--muted)">${message}</div>${inputHtml}${textareaHtml}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
         <button id="ui-dlg-cancel" class="btn small">Cancel</button>
         <button id="ui-dlg-ok" class="btn small${danger ? ' danger' : ''}">${okLabel}</button>
       </div></div>`;
     document.body.appendChild(ov);
     const inp = ov.querySelector('#ui-dlg-input');
+    const text = ov.querySelector('#ui-dlg-textarea');
     if (inp) { inp.value = placeholder == null ? '' : String(placeholder); inp.focus(); inp.select(); }
     else ov.querySelector('#ui-dlg-ok').focus();
     const done = val => { ov.remove(); document.removeEventListener('keydown', onKey); resolve(val); };
-    const onOk = () => done(input ? (inp.value || '') : true);
+    const onOk = () => done(textarea ? { name: inp?.value || '', content: text?.value || '' } : input ? (inp.value || '') : true);
     const onCancel = () => done(input ? null : false);
     function onKey(e) {
       if (e.key === 'Escape') onCancel();
-      else if (e.key === 'Enter') onOk();
+      else if (e.key === 'Enter' && e.target !== text) onOk();
     }
     ov.querySelector('#ui-dlg-ok').addEventListener('click', onOk);
     ov.querySelector('#ui-dlg-cancel').addEventListener('click', onCancel);
@@ -3385,6 +3389,11 @@ async function openFileBrowser(sessionID) {
     const listEl = container.querySelector(`#fb-list-${dockId}`);
     const headerScroll = container.querySelector(`#fb-head-scroll-${dockId}`);
     listEl.addEventListener('scroll', () => { headerScroll.scrollLeft = listEl.scrollLeft; });
+    listEl.addEventListener('contextmenu', event => {
+      if (event.target?.closest?.('.fb-item')) return;
+      event.preventDefault();
+      showCurrentDirectoryContextMenu(event);
+    });
     let selectedItem = null;
     function select(item, entry) {
       if (selectedItem) selectedItem.classList.remove('selected');
@@ -3523,13 +3532,87 @@ async function openFileBrowser(sessionID) {
     }
     toast('ok', `Downloaded: ${result?.path || file.name}`);
   }
+  function validBaseName(name) {
+    return Boolean(name) && name !== '.' && name !== '..' && !/[/\\]/.test(name) && !/^[a-z]:/i.test(name);
+  }
+  function invalidName() {
+    toast('error', 'Invalid file name. Enter a base name without path separators.');
+  }
+  function refreshDirectory(directory) {
+    if (directory && isCurrentInstance(container) && activeDirectory() === directory) {
+      navigate({ type: 'dir', path: directory }, false);
+    }
+  }
+  async function uploadHere() {
+    const directory = activeDirectory();
+    if (!directory) return;
+    let localPath;
+    try {
+      localPath = await App().ChooseLocalFile('Select file to upload');
+    } catch (error) {
+      if (isCurrentInstance(container)) toast('error', `Upload failed: ${String(error)}`);
+      return;
+    }
+    if (!localPath || !isCurrentInstance(container)) return;
+    const name = String(localPath).split(/[/\\]/).pop();
+    if (!validBaseName(name)) { invalidName(); return; }
+    try {
+      await App().UploadFileFrom(sessionID, localPath, joinPath(directory, name));
+    } catch (error) {
+      if (isCurrentInstance(container)) toast('error', `Upload failed: ${String(error)}`);
+      return;
+    }
+    if (!isCurrentInstance(container)) return;
+    toast('ok', `Uploaded: ${name}`);
+    refreshDirectory(directory);
+  }
+  async function newFolder() {
+    const directory = activeDirectory();
+    if (!directory) return;
+    const name = await uiPrompt('Folder name:', '', { title: 'New folder', okLabel: 'Create' });
+    if (name === null || !isCurrentInstance(container)) return;
+    if (!validBaseName(name)) { invalidName(); return; }
+    try {
+      await App().MakeDirectory(sessionID, joinPath(directory, name));
+    } catch (error) {
+      if (isCurrentInstance(container)) toast('error', `Create folder failed: ${String(error)}`);
+      return;
+    }
+    if (!isCurrentInstance(container)) return;
+    toast('ok', `Folder created: ${name}`);
+    refreshDirectory(directory);
+  }
+  async function newTextFile() {
+    const directory = activeDirectory();
+    if (!directory) return;
+    const result = await uiDialog({
+      title: 'New text file', message: 'File name:', input: true, placeholder: 'new-file.txt',
+      textarea: true, okLabel: 'Create',
+    });
+    if (result === null || !isCurrentInstance(container)) return;
+    if (!validBaseName(result.name)) { invalidName(); return; }
+    try {
+      await App().WriteRemoteTextFile(sessionID, joinPath(directory, result.name), result.content);
+    } catch (error) {
+      if (isCurrentInstance(container)) toast('error', `Create text file failed: ${String(error)}`);
+      return;
+    }
+    if (!isCurrentInstance(container)) return;
+    toast('ok', `Text file created: ${result.name}`);
+    refreshDirectory(directory);
+  }
+  function performDirectoryAction(action) {
+    if (action === 'upload') return uploadHere();
+    if (action === 'mkdir') return newFolder();
+    if (action === 'new-text') return newTextFile();
+  }
   async function renameFile(file, fullPath) {
     const directory = activeDirectory();
     const parent = parentPath(fullPath) || directory;
     const newName = await uiPrompt('New name:', file.name, { title: 'Rename', okLabel: 'Rename' });
     if (newName === null || newName === file.name) return;
-    if (!newName || newName === '.' || newName === '..' || /[/\\]/.test(newName) || /^[a-z]:/i.test(newName)) {
-      toast('error', 'Invalid file name. Enter a base name without path separators.');
+    if (!validBaseName(newName)) {
+      invalidName();
       return;
     }
     const destination = joinPath(parent || '.', newName);
@@ -3563,15 +3646,17 @@ async function openFileBrowser(sessionID) {
     if (action === 'download') return downloadFile(file, fullPath);
     if (action === 'rename') return renameFile(file, fullPath);
     if (action === 'delete') return deleteFile(file, fullPath);
+    return performDirectoryAction(action);
   }
-  function showContextMenu(event, file, fullPath) {
+  const directoryActions = () => [
+    ['upload', 'Upload here'], ['mkdir', 'New folder'], ['new-text', 'New text file'],
+  ];
+  function renderContextMenu(event, actions, handler) {
     closeContextMenu();
-    const actions = file.isDir
-      ? [['open', 'Open'], ['copy', 'Copy path']]
-      : [['read', 'Open / Read'], ['copy', 'Copy path'], ['download', 'Download'], ['rename', 'Rename'], ['delete', 'Delete']];
     const menu = document.createElement('div');
     menu.className = 'fb-context-menu';
     menu.setAttribute('role', 'menu');
+    const hasDirectory = Boolean(activeDirectory());
     actions.forEach(([action, label]) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -3579,7 +3664,8 @@ async function openFileBrowser(sessionID) {
       button.dataset.action = action;
       button.setAttribute('role', 'menuitem');
       button.textContent = label;
-      button.addEventListener('click', () => performAction(action, file, fullPath));
+      button.disabled = ['upload', 'mkdir', 'new-text'].includes(action) && !hasDirectory;
+      button.addEventListener('click', () => handler(action));
       menu.appendChild(button);
     });
     document.body.appendChild(menu);
@@ -3587,7 +3673,16 @@ async function openFileBrowser(sessionID) {
     const width = 180, height = actions.length * 32 + 8;
     menu.style.left = `${Math.max(4, Math.min(event.clientX || 0, (window.innerWidth || 1024) - width - 4))}px`;
     menu.style.top = `${Math.max(4, Math.min(event.clientY || 0, (window.innerHeight || 768) - height - 4))}px`;
-    menu.querySelector('button')?.focus();
+    menu.querySelector('button:not([disabled])')?.focus();
+  }
+  function showContextMenu(event, file, fullPath) {
+    const actions = file.isDir
+      ? [['open', 'Open'], ['copy', 'Copy path'], ...directoryActions()]
+      : [['read', 'Open / Read'], ['copy', 'Copy path'], ['download', 'Download'], ['rename', 'Rename'], ['delete', 'Delete']];
+    renderContextMenu(event, actions, action => performAction(action, file, fullPath));
+  }
+  function showCurrentDirectoryContextMenu(event) {
+    renderContextMenu(event, directoryActions(), performDirectoryAction);
   }
 
   function initialize() {
