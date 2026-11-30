@@ -2801,10 +2801,31 @@ async function refreshProfilesList() {
   const targets = document.querySelectorAll('[data-profiles-list]');
   if (!targets.length) return;
   const profs = await App().ListImplantProfiles().catch(() => []);
-  const html = !profs?.length
-    ? '<div style="padding:10px;color:var(--muted)">No saved profiles yet — create one above.</div>'
-    : profs.map(p => `<div style="padding:5px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1" data-no-i18n>${esc(p.name)}</span><span style="color:var(--muted)" data-no-i18n>${esc(p.goos)}/${esc(p.goarch)}</span><span style="color:var(--muted)" data-no-i18n>${esc(p.format)}</span><span style="color:var(--muted);font-family:var(--mono)" data-no-i18n>${esc(p.c2Url||'')}</span><button class="btn small" onclick='genFromProfile(${JSON.stringify(p)})'>Generate</button><button class="btn small danger" onclick="App().DeleteImplantProfile('${esc(p.name)}').then(refreshProfilesList)">Del</button></div>`).join('');
-  targets.forEach(el => el.innerHTML = html);
+  targets.forEach(el => {
+    el.innerHTML = '';
+    if (!profs?.length) {
+      el.innerHTML = '<div style="padding:10px;color:var(--muted)">No saved profiles yet — create one above.</div>';
+      return;
+    }
+    profs.forEach(profile => {
+      const row = document.createElement('div');
+      row.style.cssText = 'padding:5px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)';
+      row.innerHTML = `<span style="flex:1" data-no-i18n>${esc(profile.name)}</span><span style="color:var(--muted)" data-no-i18n>${esc(profile.goos)}/${esc(profile.goarch)}</span><span style="color:var(--muted)" data-no-i18n>${esc(profile.format)}</span><span style="color:var(--muted);font-family:var(--mono)" data-no-i18n>${esc(profile.c2Url||'')}</span>`;
+      const generate = document.createElement('button');
+      generate.className = 'btn small';
+      generate.textContent = 'Generate';
+      generate.addEventListener('click', () => genFromProfile(profile));
+      const remove = document.createElement('button');
+      remove.className = 'btn small danger';
+      remove.textContent = 'Del';
+      remove.addEventListener('click', async () => {
+        await App().DeleteImplantProfile(profile.name);
+        refreshProfilesList();
+      });
+      row.append(generate, remove);
+      el.appendChild(row);
+    });
+  });
 }
 // pinProfiles docks a live profiles list into the bottom console.
 function pinProfiles() {

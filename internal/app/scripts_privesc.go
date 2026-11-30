@@ -112,6 +112,7 @@ func (a *App) ScriptGetSystem(sessionID, profile string) ScriptResult {
 	if err != nil {
 		return ScriptResult{Error: fmt.Sprintf(a.uiText("profile lookup failed: %v", "配置查询失败：%v"), err)}
 	}
+	prepareInjectionConfig(cfg)
 	if warn := a.checkProfileListener(profile); warn != "" {
 		return ScriptResult{Error: warn}
 	}

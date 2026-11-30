@@ -410,6 +410,7 @@ func (a *App) Migrate(sessionID string, pid uint32, profileName string) error {
 	if err != nil {
 		return err
 	}
+	prepareInjectionConfig(cfg)
 	_, err = client.RPC.Migrate(a.ctx, &clientpb.MigrateReq{
 		Pid:     pid,
 		Config:  cfg,
@@ -443,7 +444,36 @@ func cloneProfileConfig(name string, config *clientpb.ImplantConfig) (*clientpb.
 	if len(config.C2) == 0 {
 		return nil, fmt.Errorf("profile %q has no C2 URL", name)
 	}
-	return proto.Clone(config).(*clientpb.ImplantConfig), nil
+	cloned := proto.Clone(config).(*clientpb.ImplantConfig)
+	// A saved profile is a template for a new build, never a database entity to
+	// reload. Identity fields would let the server ignore target/format changes.
+	cloned.ID = ""
+	cloned.ImplantProfileID = ""
+	cloned.ImplantBuilds = nil
+	// Old protobufs omitted fields that the direct Generate RPC requires. Fill
+	// only invalid/zero defaults; explicit false and other valid zero values stay.
+	if cloned.WGKeyExchangePort == 0 {
+		cloned.WGKeyExchangePort = 1337
+	}
+	if cloned.WGTcpCommsPort == 0 {
+		cloned.WGTcpCommsPort = 8888
+	}
+	if cloned.TemplateName == "" {
+		cloned.TemplateName = "sliver"
+	}
+	if cloned.HTTPC2ConfigName == "" {
+		cloned.HTTPC2ConfigName = "default"
+	}
+	return cloned, nil
+}
+
+func prepareInjectionConfig(config *clientpb.ImplantConfig) {
+	applyOutputFormat(config, clientpb.OutputFormat_SHELLCODE, false)
+	if config.ShellcodeConfig == nil {
+		config.ShellcodeConfig = &clientpb.ShellcodeConfig{
+			Compress: 2, Entropy: 3, ExitOpt: 1, Bypass: 3, Headers: 1,
+		}
+	}
 }
 
 // ExecuteShellcode injects shellcode (opened via a native dialog) into a process.
@@ -626,6 +656,7 @@ func (a *App) GetSystem(sessionID, hostingProcess, profileName string) error {
 	if err != nil {
 		return err
 	}
+	prepareInjectionConfig(cfg)
 	if hostingProcess == "" {
 		hostingProcess = "spoolsv.exe"
 	}

@@ -289,8 +289,15 @@ func generateRequestFromConfig(name string, cfg *clientpb.ImplantConfig) Generat
 	req.CanaryDomains = strings.Join(cfg.CanaryDomains, "\n")
 	req.HTTPC2Profile = cfg.HTTPC2ConfigName
 	req.WGPeerTunIP = cfg.WGPeerTunIP
-	req.WGKeyExchangePort = &wgKeyPort
-	req.WGTcpCommsPort = &wgTCPPort
+	// Legacy protobufs use zero for omitted WireGuard ports. Preserve that
+	// distinction in the DTO so request building applies 1337/8888 instead of
+	// rejecting an otherwise usable saved profile.
+	if cfg.WGKeyExchangePort != 0 {
+		req.WGKeyExchangePort = &wgKeyPort
+	}
+	if cfg.WGTcpCommsPort != 0 {
+		req.WGTcpCommsPort = &wgTCPPort
+	}
 	req.LimitDomainJoined = cfg.LimitDomainJoined
 	req.LimitDatetime = cfg.LimitDatetime
 	req.LimitHostname = cfg.LimitHostname
@@ -405,9 +412,6 @@ func (a *App) buildImplantConfig(req GenerateRequest) (*clientpb.ImplantConfig, 
 		return nil, fmt.Errorf("connection strategy must be one of '', 's', 'r', or 'rd'")
 	}
 	exports := splitGenerateList(req.Exports)
-	if (format == clientpb.OutputFormat_SHARED_LIB || format == outputFormatGoArchive) && len(exports) == 0 {
-		return nil, fmt.Errorf("shared libraries and Go archives require at least one export")
-	}
 	canaries := splitGenerateList(req.CanaryDomains)
 	for i := range canaries {
 		if !strings.HasSuffix(canaries[i], ".") {

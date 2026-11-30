@@ -261,6 +261,84 @@ func TestCloneProfileConfigPreservesOptionsForSpawn(t *testing.T) {
 	}
 }
 
+func TestLegacySharedAndArchiveAllowOmittedExports(t *testing.T) {
+	for _, format := range []string{"shared", "archive"} {
+		t.Run(format, func(t *testing.T) {
+			req := validGenerateRequest()
+			req.Format = format
+			req.Exports = ""
+			if _, err := (&App{}).buildImplantConfig(req); err != nil {
+				t.Fatalf("legacy %s request without exports: %v", format, err)
+			}
+		})
+	}
+}
+
+func TestLegacyProfileDefaultsAndIdentityAreNormalized(t *testing.T) {
+	original := &clientpb.ImplantConfig{
+		ID: "database-id", ImplantProfileID: "profile-id", ImplantBuilds: []*clientpb.ImplantBuild{{}},
+		GOOS: "windows", GOARCH: "amd64", Format: clientpb.OutputFormat_EXECUTABLE,
+		C2: []*clientpb.ImplantC2{{URL: "mtls://legacy.example.test:8888"}},
+	}
+	cloned, err := cloneProfileConfig("legacy", original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cloned.ID != "" || cloned.ImplantProfileID != "" || cloned.ImplantBuilds != nil {
+		t.Fatalf("database identity survived clone: %+v", cloned)
+	}
+	if cloned.WGKeyExchangePort != 1337 || cloned.WGTcpCommsPort != 8888 || cloned.TemplateName != "sliver" || cloned.HTTPC2ConfigName != "default" {
+		t.Fatalf("legacy defaults not applied: %+v", cloned)
+	}
+	if original.ID != "database-id" || original.WGKeyExchangePort != 0 || original.TemplateName != "" {
+		t.Fatalf("clone normalization mutated saved protobuf: %+v", original)
+	}
+	prepareAutoGenerateConfig(cloned, "linux", "arm64", true)
+	if cloned.ID != "" || cloned.ImplantProfileID != "" || cloned.GOOS != "linux" || cloned.GOARCH != "arm64" || !cloned.IsBeacon || cloned.Format != clientpb.OutputFormat_EXECUTABLE {
+		t.Fatalf("spawn did not apply overrides on sanitized clone: %+v", cloned)
+	}
+}
+
+func TestLegacyProfileDTOUsesDefaultWireGuardPorts(t *testing.T) {
+	legacy := &clientpb.ImplantConfig{GOOS: "windows", GOARCH: "amd64", Format: clientpb.OutputFormat_EXECUTABLE, C2: []*clientpb.ImplantC2{{URL: "mtls://legacy.example.test:8888"}}}
+	req := generateRequestFromConfig("legacy", legacy)
+	if req.WGKeyExchangePort != nil || req.WGTcpCommsPort != nil {
+		t.Fatalf("zero legacy WG ports must remain omitted: %+v", req)
+	}
+	cfg, err := (&App{}).buildImplantConfig(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.WGKeyExchangePort != 1337 || cfg.WGTcpCommsPort != 8888 {
+		t.Fatalf("WG defaults = %d/%d", cfg.WGKeyExchangePort, cfg.WGTcpCommsPort)
+	}
+}
+
+func TestPrepareInjectionConfigUsesShellcodeDefaults(t *testing.T) {
+	for _, format := range []string{"executable", "service"} {
+		t.Run(format, func(t *testing.T) {
+			cfg, err := (&App{}).buildImplantConfig(GenerateRequest{
+				Name: "injection", GOOS: "windows", GOARCH: "amd64", Format: format,
+				C2URL: "mtls://one.example.test:8888\nhttps://two.example.test:8443", LimitHostname: "host-only",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			prepareInjectionConfig(cfg)
+			if cfg.Format != clientpb.OutputFormat_SHELLCODE || !cfg.IsShellcode || cfg.IsService || cfg.IsSharedLib || cfg.RunAtLoad {
+				t.Fatalf("injection format flags = %+v", cfg)
+			}
+			defaults := cfg.ShellcodeConfig
+			if defaults == nil || defaults.Compress != 2 || defaults.Entropy != 3 || defaults.ExitOpt != 1 || defaults.Bypass != 3 || defaults.Headers != 1 || defaults.Thread || defaults.Unicode || defaults.OEP != 0 {
+				t.Fatalf("injection Shellcode defaults = %+v", defaults)
+			}
+			if len(cfg.C2) != 2 || cfg.LimitHostname != "host-only" {
+				t.Fatalf("injection dropped saved options: %+v", cfg)
+			}
+		})
+	}
+}
+
 func TestBuildImplantConfigFormats(t *testing.T) {
 	tests := []struct {
 		format        string
@@ -445,7 +523,6 @@ func TestBuildImplantConfigRejectsInvalidInput(t *testing.T) {
 		{name: "negative beacon interval", mutate: func(r *GenerateRequest) { r.Beacon = true; r.Interval = -1 }, wantErr: "beacon interval"},
 		{name: "beacon jitter above interval", mutate: func(r *GenerateRequest) { r.Beacon = true; r.Interval = 10; r.Jitter = 11 }, wantErr: "cannot exceed"},
 		{name: "negative beacon jitter", mutate: func(r *GenerateRequest) { r.Beacon = true; r.Interval = 10; r.Jitter = -1 }, wantErr: "beacon jitter"},
-		{name: "missing exports", mutate: func(r *GenerateRequest) { r.Format = "shared" }, wantErr: "at least one export"},
 		{name: "unsupported shellcode target", mutate: func(r *GenerateRequest) { r.Format = "shellcode"; r.GOOS = "freebsd" }, wantErr: "not supported"},
 		{name: "bad shellcode entropy", mutate: func(r *GenerateRequest) {
 			r.Format = "shellcode"
