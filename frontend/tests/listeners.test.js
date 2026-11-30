@@ -39,7 +39,7 @@ test('mTLS, WireGuard and DNS requests use only real unified DTO fields', () => 
   const dns = ListenersUI.defaults('dns');
   Object.assign(dns, { domains: ' one.example, two.example.\nthree.example ', canaries: false, enforceOtp: false });
   assert.deepEqual(ListenersUI.buildRequest(dns), {
-    kind: 'dns', host: '0.0.0.0', port: 53, domains: 'one.example, two.example., three.example', canaries: false, enforceOtp: false,
+    kind: 'dns', host: '0.0.0.0', port: 53, domains: 'one.example, two.example., three.example', canaries: false, enforceOtp: true,
   });
 });
 
@@ -47,7 +47,7 @@ test('HTTP and HTTPS requests include website, OTP, long-poll, ACME, JARM and op
   const http = ListenersUI.defaults('http');
   Object.assign(http, { domain: ' c2.example. ', website: 'landing', enforceOtp: false, longPollTimeoutSeconds: 0, longPollJitterSeconds: 9, acme: true, randomizeJarm: true, certificateToken: 'must-not-leak' });
   assert.deepEqual(ListenersUI.buildRequest(http), {
-    kind: 'http', host: '0.0.0.0', port: 80, domain: 'c2.example', website: 'landing', enforceOtp: false,
+    kind: 'http', host: '0.0.0.0', port: 80, domain: 'c2.example', website: 'landing', enforceOtp: true,
     longPollTimeoutSeconds: 0, longPollJitterSeconds: 9, acme: false, randomizeJarm: false, certificateToken: '',
   });
   const https = ListenersUI.defaults('https');

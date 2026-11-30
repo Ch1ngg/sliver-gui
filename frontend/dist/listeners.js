@@ -111,11 +111,11 @@
     };
     if (draft.kind === 'dns') return {
       kind: 'dns', host, port, domains: splitDomains(draft.domains).join(', '),
-      canaries: !!draft.canaries, enforceOtp: !!draft.enforceOtp,
+      canaries: !!draft.canaries, enforceOtp: true,
     };
     if (draft.kind === 'http' || draft.kind === 'https') return {
       kind: draft.kind, host, port, domain: trimTrailingDot(String(draft.domain || '').trim()),
-      website: draft.website || '', enforceOtp: !!draft.enforceOtp,
+      website: draft.website || '', enforceOtp: true,
       longPollTimeoutSeconds: Number(draft.longPollTimeoutSeconds), longPollJitterSeconds: Number(draft.longPollJitterSeconds),
       acme: draft.kind === 'https' && !!draft.acme, randomizeJarm: draft.kind === 'https' && !!draft.randomizeJarm,
       certificateToken: draft.kind === 'https' ? String(draft.certificateToken || '') : '',
@@ -183,7 +183,7 @@
     </div></section>`;
     if (draft.kind === 'dns') return `<section class="lis-protocol-section">${sectionLabel('DNS transport')}
       ${field('Authoritative domains', 'domains', { placeholder: 'c2.example.com, fallback.example.net', description: 'Separate multiple authoritative domains with commas or spaces. Trailing dots are added by the backend.' })}
-      <div class="lis-toggle-grid">${toggle('DNS canaries', 'canaries', 'Enable DNS canary behavior for this listener.')}${toggle('Enforce OTP', 'enforceOtp', 'Require one-time-password authentication for new implants.')}</div>
+      <div class="lis-toggle-grid">${toggle('DNS canaries', 'canaries', 'Enable DNS canary behavior for this listener.')}</div>
     </section>`;
     if (draft.kind === 'http' || draft.kind === 'https') {
       const websiteOptions = [['', 'No website'], ...create.websiteNames.map(name => [name, name, true])];
@@ -197,7 +197,7 @@
       </div><div class="lis-grid">
         ${field('Long-poll timeout (s)', 'longPollTimeoutSeconds', { type: 'number', min: 0, max: MAX_SECONDS, description: 'Maximum server wait before returning a poll response.' })}
         ${field('Long-poll jitter (s)', 'longPollJitterSeconds', { type: 'number', min: 0, max: MAX_SECONDS, description: 'Randomized delay added to long-poll responses.' })}
-      </div><div class="lis-toggle-grid">${toggle('Enforce OTP', 'enforceOtp', 'Require one-time-password authentication for new implants.')}
+      </div><div class="lis-toggle-grid">
       ${draft.kind === 'https' ? toggle('ACME certificate', 'acme', 'Request and manage a public TLS certificate with ACME.') + toggle('Randomize JARM', 'randomizeJarm', "Randomize the listener's TLS JARM fingerprint.") : ''}</div>
       ${draft.kind === 'https' ? `<div class="lis-certificate"><div><strong>Custom certificate pair</strong>${create.certificatePair ? `<small id="lis-certificate-description" data-no-i18n>${escapeHTML(create.certificatePair.certificateName)} · ${escapeHTML(create.certificatePair.keyName)}</small>` : `<small id="lis-certificate-description">${draft.acme ? 'Disabled while ACME is enabled' : 'Optional PEM certificate and private key'}</small>`}</div><button class="btn small" type="button" data-lis-action="choose-certificate" aria-describedby="lis-certificate-description lis-certificateToken-error">${create.certificatePair ? 'Replace pair' : 'Choose pair'}</button>${errorMarkup('certificateToken')}</div>` : ''}
       </section>`;
