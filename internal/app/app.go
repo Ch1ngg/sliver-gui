@@ -316,7 +316,6 @@ func eventPayload(event *clientpb.Event) map[string]interface{} {
 			"canary", "watchtower",
 			"build", "build-completed", "profile", "website", "loot-added",
 			"external-build", "external-acknowledge", "external-build-failed", "external-build-completed",
-			"traffic-encoder-test-progress",
 			"crackstation-connected", "crackstation-disconnected",
 			"wireguard-newpeer", "multiplayer-wireguard-newpeer", "multiplayer-wireguard-removed":
 			data = decodeText(event.Data)

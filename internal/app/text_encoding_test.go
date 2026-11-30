@@ -293,7 +293,6 @@ func TestEventPayloadExplicitTextData(t *testing.T) {
 		"canary", "watchtower",
 		"build", "build-completed", "profile", "website", "loot-added",
 		"external-build", "external-acknowledge", "external-build-failed", "external-build-completed",
-		"traffic-encoder-test-progress",
 		"crackstation-connected", "crackstation-disconnected",
 		"wireguard-newpeer", "multiplayer-wireguard-newpeer", "multiplayer-wireguard-removed",
 	} {
@@ -317,5 +316,19 @@ func TestEventPayloadBinaryDataNeverBecomesDisplayText(t *testing.T) {
 				t.Fatalf("binary event payload = %#v, want empty data and dataKind binary", payload)
 			}
 		})
+	}
+}
+
+func TestEventPayloadTrafficEncoderProgressIsBinary(t *testing.T) {
+	raw, err := proto.Marshal(&clientpb.TrafficEncoderTests{TotalTests: 1})
+	if err != nil {
+		t.Fatalf("marshal TrafficEncoderTests: %v", err)
+	}
+	if len(raw) == 0 {
+		t.Fatal("TrafficEncoderTests fixture unexpectedly empty")
+	}
+	payload := eventPayload(&clientpb.Event{EventType: "traffic-encoder-test-progress", Data: raw})
+	if payload["dataKind"] != "binary" || payload["data"] != "" {
+		t.Fatalf("traffic encoder progress payload = %#v, want empty data and dataKind binary", payload)
 	}
 }
