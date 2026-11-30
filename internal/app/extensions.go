@@ -1,4 +1,4 @@
-package main
+package app
 
 /*
 	Extension / BOF support.
@@ -56,9 +56,9 @@ type extCommand struct {
 // extManifest supports both the v2 (commands array) and v1 (single command at
 // the top level) manifest layouts.
 type extManifest struct {
-	Name        string       `json:"name"`
-	Version     string       `json:"version"`
-	Commands    []extCommand `json:"commands"`
+	Name     string       `json:"name"`
+	Version  string       `json:"version"`
+	Commands []extCommand `json:"commands"`
 	// v1 single-command fields:
 	CommandName string    `json:"command_name"`
 	Entrypoint  string    `json:"entrypoint"`

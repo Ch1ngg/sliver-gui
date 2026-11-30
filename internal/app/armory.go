@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"archive/tar"
@@ -58,8 +58,8 @@ type armoryGitHubRepo struct {
 
 // armoryGitHubRelease is a GitHub release.
 type armoryGitHubRelease struct {
-	TagName string               `json:"tag_name"`
-	Assets  []armoryGitHubAsset  `json:"assets"`
+	TagName string              `json:"tag_name"`
+	Assets  []armoryGitHubAsset `json:"assets"`
 }
 
 // armoryGitHubAsset is a release asset.
