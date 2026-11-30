@@ -11,7 +11,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// ─── Regenerate / Hosts / Creds (server) ────────────────────────────────────────
+// ─── Regenerate / Hosts (server) ───────────────────────────────────────────────
 
 // RegenerateBuild re-downloads a previously built implant by name and saves it.
 func (a *App) RegenerateBuild(name string) TransferResult {

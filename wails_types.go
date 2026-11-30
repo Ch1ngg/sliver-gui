@@ -1,0 +1,490 @@
+package main
+
+// These DTOs mirror internal/app so Wails keeps the historical main namespace.
+type AgentIPs struct {
+	InternalIP string `json:"internalIP"`
+	ExternalIP string `json:"externalIP"`
+	Error      string `json:"error,omitempty"`
+}
+
+type ArmoryPackage struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	URL         string `json:"url"`
+	Stars       int    `json:"stars"`
+	Type        string `json:"type"`
+	Installed   bool   `json:"installed"`
+}
+
+type AssemblyResult struct {
+	Output string `json:"output"`
+	Error  string `json:"error,omitempty"`
+}
+
+type BeaconTaskResult struct {
+	TaskID string `json:"taskId"`
+	Status string `json:"status"`
+	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
+	Error  string `json:"error,omitempty"`
+}
+
+type BeaconTaskView struct {
+	ID          string `json:"id"`
+	State       string `json:"state"`
+	Description string `json:"description"`
+	CreatedAt   string `json:"createdAt"`
+	CompletedAt string `json:"completedAt"`
+	Response    string `json:"response"`
+}
+
+type BeaconView struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Hostname    string `json:"hostname"`
+	Username    string `json:"username"`
+	OS          string `json:"os"`
+	Arch        string `json:"arch"`
+	Transport   string `json:"transport"`
+	RemoteAddr  string `json:"remoteAddress"`
+	PID         int32  `json:"pid"`
+	Interval    int64  `json:"interval"`
+	Jitter      int64  `json:"jitter"`
+	LastCheckin string `json:"lastCheckin"`
+	NextCheckin string `json:"nextCheckin"`
+	IsDead      bool   `json:"isDead"`
+}
+
+type BuildView struct {
+	Name   string   `json:"name"`
+	GOOS   string   `json:"goos"`
+	GOARCH string   `json:"goarch"`
+	Format string   `json:"format"`
+	Debug  bool     `json:"debug"`
+	C2URLs []string `json:"c2Urls"`
+}
+
+type BuilderView struct {
+	Name         string `json:"name"`
+	OperatorName string `json:"operatorName"`
+	GOOS         string `json:"goos"`
+	GOARCH       string `json:"goarch"`
+	Templates    string `json:"templates"`
+}
+
+type C2ProfileView struct {
+	Name string `json:"name"`
+}
+
+type CanaryView struct {
+	Domain      string `json:"domain"`
+	ImplantName string `json:"implantName"`
+	Triggered   bool   `json:"triggered"`
+	Count       uint32 `json:"count"`
+	Latest      string `json:"latest"`
+}
+
+type CertView struct {
+	CN           string `json:"cn"`
+	Type         string `json:"type"`
+	KeyAlgorithm string `json:"keyAlgorithm"`
+	ValidStart   string `json:"validStart"`
+	ValidExpiry  string `json:"validExpiry"`
+	Created      string `json:"created"`
+	ID           string `json:"id"`
+}
+
+type CompilerTargetView struct {
+	GOOS   string `json:"goos"`
+	GOARCH string `json:"goarch"`
+	Format string `json:"format"`
+}
+
+type CompilerView struct {
+	GOOS           string               `json:"goos"`
+	GOARCH         string               `json:"goarch"`
+	Targets        []CompilerTargetView `json:"targets"`
+	CrossCompilers []string             `json:"crossCompilers"`
+}
+
+type ConnectResult struct {
+	Connected    bool   `json:"connected"`
+	OperatorName string `json:"operatorName"`
+	Teamserver   string `json:"teamserver"`
+	Error        string `json:"error,omitempty"`
+}
+
+type CredView struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Plain    string `json:"plaintext"`
+	Hash     string `json:"hash"`
+	Cracked  bool   `json:"cracked"`
+}
+
+type EnvVar struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+type ExecResult struct {
+	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
+	Status uint32 `json:"status"`
+	Error  string `json:"error,omitempty"`
+}
+
+type ExtCommandView struct {
+	Command      string `json:"command"`
+	Extension    string `json:"extension"`
+	Help         string `json:"help"`
+	IsBOF        bool   `json:"isBof"`
+	Args         string `json:"args"`
+	ManifestPath string `json:"manifestPath"`
+}
+
+type FileBrowserResult struct {
+	Path  string      `json:"path"`
+	Files []FileEntry `json:"files"`
+	Error string      `json:"error,omitempty"`
+}
+
+type FileEntry struct {
+	Name  string `json:"name"`
+	IsDir bool   `json:"isDir"`
+	Size  int64  `json:"size"`
+	Mode  string `json:"mode"`
+}
+
+type FileInfo struct {
+	Name  string `json:"name"`
+	IsDir bool   `json:"isDir"`
+	Size  int64  `json:"size"`
+	Mode  string `json:"mode"`
+}
+
+type GenerateRequest struct {
+	Name     string `json:"name"`
+	GOOS     string `json:"goos"`
+	GOARCH   string `json:"goarch"`
+	Format   string `json:"format"`
+	C2URL    string `json:"c2Url"`
+	Debug    bool   `json:"debug"`
+	Beacon   bool   `json:"beacon"`
+	Interval int64  `json:"interval"`
+	Jitter   int64  `json:"jitter"`
+}
+
+type GenerateResult struct {
+	File  string `json:"file"`
+	Name  string `json:"name"`
+	Error string `json:"error,omitempty"`
+}
+
+type HTTPC2View struct {
+	Name    string `json:"name"`
+	ID      string `json:"id"`
+	Created int64  `json:"created"`
+}
+
+type HostView struct {
+	ID        string `json:"id"`
+	Hostname  string `json:"hostname"`
+	OS        string `json:"os"`
+	UUID      string `json:"uuid"`
+	Locale    string `json:"locale"`
+	FirstSeen string `json:"firstSeen"`
+}
+
+type IOCEntry struct {
+	ID        int    `json:"id"`
+	Timestamp string `json:"timestamp"`
+	Host      string `json:"host"`
+	Type      string `json:"type"`
+	Path      string `json:"path"`
+	Detail    string `json:"detail"`
+}
+
+type JobView struct {
+	ID       uint32 `json:"id"`
+	Name     string `json:"name"`
+	Protocol string `json:"protocol"`
+	Port     uint32 `json:"port"`
+}
+
+type KillChainState struct {
+	Recon       bool   `json:"recon"`
+	Access      bool   `json:"access"`
+	PrivEsc     bool   `json:"privesc"`
+	Lateral     bool   `json:"lateral"`
+	DomainAdmin bool   `json:"domainAdmin"`
+	Persistence bool   `json:"persistence"`
+	LastUpdate  string `json:"lastUpdate"`
+}
+
+type LootView struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+type LsResult struct {
+	Path  string     `json:"path"`
+	Files []FileInfo `json:"files"`
+	Error string     `json:"error,omitempty"`
+}
+
+type MonitorProviderView struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+}
+
+type MountView struct {
+	Volume     string `json:"volume"`
+	Type       string `json:"type"`
+	MountPoint string `json:"mountPoint"`
+	Label      string `json:"label"`
+	FileSystem string `json:"fileSystem"`
+	UsedSpace  uint64 `json:"usedSpace"`
+	FreeSpace  uint64 `json:"freeSpace"`
+	TotalSpace uint64 `json:"totalSpace"`
+}
+
+type NetInterfaceView struct {
+	Name string   `json:"name"`
+	MAC  string   `json:"mac"`
+	IPs  []string `json:"ips"`
+}
+
+type NetstatEntry struct {
+	LocalAddr  string `json:"localAddr"`
+	RemoteAddr string `json:"remoteAddr"`
+	Protocol   string `json:"protocol"`
+	State      string `json:"state"`
+	PID        uint32 `json:"pid"`
+	Process    string `json:"process"`
+}
+
+type OperatorView struct {
+	Name   string `json:"name"`
+	Online bool   `json:"online"`
+}
+
+type ParsedCredential struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Hash     string `json:"hash"`
+	Source   string `json:"source"`
+}
+
+type PivotNodeView struct {
+	PeerID    int64           `json:"peerId"`
+	SessionID string          `json:"sessionId"`
+	Name      string          `json:"name"`
+	Hostname  string          `json:"hostname"`
+	Children  []PivotNodeView `json:"children"`
+}
+
+type PivotView struct {
+	ID          string `json:"id"`
+	Type        string `json:"type"`
+	BindAddress string `json:"bindAddress"`
+}
+
+type PortForwardView struct {
+	LocalPort int    `json:"localPort"`
+	Remote    string `json:"remote"`
+}
+
+type PrivEntry struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Enabled     bool   `json:"enabled"`
+}
+
+type PrivsResult struct {
+	Integrity   string      `json:"integrity"`
+	ProcessName string      `json:"processName"`
+	Privs       []PrivEntry `json:"privs"`
+}
+
+type ProcessBrowserResult struct {
+	Processes []ProcessEntry `json:"processes"`
+	Error     string         `json:"error,omitempty"`
+}
+
+type ProcessEntry struct {
+	PID        int32  `json:"pid"`
+	PPID       int32  `json:"ppid"`
+	Executable string `json:"executable"`
+	Owner      string `json:"owner"`
+	Arch       string `json:"arch"`
+	SessionID  string `json:"sessionID"`
+}
+
+type ProcessView struct {
+	PID        int32  `json:"pid"`
+	PPID       int32  `json:"ppid"`
+	Executable string `json:"executable"`
+	Owner      string `json:"owner"`
+	Arch       string `json:"arch"`
+	CmdLine    string `json:"cmdLine"`
+}
+
+type ProfileView struct {
+	Name     string `json:"name"`
+	GOOS     string `json:"goos"`
+	GOARCH   string `json:"goarch"`
+	Format   string `json:"format"`
+	C2URL    string `json:"c2Url"`
+	Debug    bool   `json:"debug"`
+	Beacon   bool   `json:"beacon"`
+	Interval int64  `json:"interval"`
+	Jitter   int64  `json:"jitter"`
+}
+
+type RegistryValue struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+type RportFwdView struct {
+	ID      uint32 `json:"id"`
+	Bind    string `json:"bind"`
+	Forward string `json:"forward"`
+}
+
+type SSHResult struct {
+	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
+	Error  string `json:"error,omitempty"`
+}
+
+type SavedConfig struct {
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	Operator   string `json:"operator"`
+	Teamserver string `json:"teamserver"`
+}
+
+type ScriptInfo struct {
+	Name        string        `json:"name"`
+	Category    string        `json:"category"`
+	Description string        `json:"description"`
+	Method      string        `json:"method"`
+	AttckID     string        `json:"attck"`
+	OpsecNoise  string        `json:"opsec"`
+	TargetOS    string        `json:"targetOS"`
+	Params      []ScriptParam `json:"params"`
+}
+
+type ScriptParam struct {
+	Name        string   `json:"name"`
+	Label       string   `json:"label"`
+	Type        string   `json:"type"`
+	Required    bool     `json:"required"`
+	Default     string   `json:"default"`
+	Options     []string `json:"options,omitempty"`
+	Placeholder string   `json:"placeholder"`
+}
+
+type ScriptResult struct {
+	Success bool   `json:"success"`
+	Output  string `json:"output"`
+	Error   string `json:"error,omitempty"`
+}
+
+type ServiceView struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"displayName"`
+	Status      string `json:"status"`
+	StartupType string `json:"startupType"`
+	BinPath     string `json:"binPath"`
+	Account     string `json:"account"`
+	Description string `json:"description"`
+}
+
+type SessionView struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Hostname    string `json:"hostname"`
+	Username    string `json:"username"`
+	OS          string `json:"os"`
+	Arch        string `json:"arch"`
+	Transport   string `json:"transport"`
+	RemoteAddr  string `json:"remoteAddress"`
+	LastCheckin string `json:"lastCheckin"`
+	PID         int32  `json:"pid"`
+	IsDead      bool   `json:"isDead"`
+}
+
+type StartDNSReq struct {
+	Domains []string `json:"domains"`
+}
+
+type StartHTTPReq struct {
+	Host   string `json:"host"`
+	Port   uint32 `json:"port"`
+	Secure bool   `json:"secure"`
+}
+
+type StartMTLSReq struct {
+	Host string `json:"host"`
+	Port uint32 `json:"port"`
+}
+
+type StartWGReq struct {
+	Port    uint32 `json:"port"`
+	NPort   uint32 `json:"nPort"`
+	KeyPort uint32 `json:"keyPort"`
+}
+
+type TransferResult struct {
+	Path  string `json:"path"`
+	Bytes int64  `json:"bytes"`
+	Error string `json:"error,omitempty"`
+}
+
+type VersionInfo struct {
+	Major    int32  `json:"major"`
+	Minor    int32  `json:"minor"`
+	Patch    int32  `json:"patch"`
+	Commit   string `json:"commit"`
+	OS       string `json:"os"`
+	Arch     string `json:"arch"`
+	Compiled string `json:"compiled"`
+}
+
+type WGClientConfigView struct {
+	ServerPubKey     string `json:"serverPubKey"`
+	ClientPrivateKey string `json:"clientPrivateKey"`
+	ClientPubKey     string `json:"clientPubKey"`
+	ClientIP         string `json:"clientIP"`
+}
+
+type WGForwarderView struct {
+	ID         int32  `json:"id"`
+	LocalAddr  string `json:"localAddr"`
+	RemoteAddr string `json:"remoteAddr"`
+}
+
+type WGSocksView struct {
+	ID        int32  `json:"id"`
+	LocalAddr string `json:"localAddr"`
+}
+
+type WebsiteView struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Paths int    `json:"paths"`
+}
+
+type auditEntry struct {
+	Time     string `json:"time"`
+	Operator string `json:"operator"`
+	Server   string `json:"server"`
+	Action   string `json:"action"`
+	Target   string `json:"target"`
+	Detail   string `json:"detail"`
+}

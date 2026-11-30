@@ -904,7 +904,6 @@ func (a *App) SSHExec(sessionID, host string, port int, user, pass, command stri
 }
 
 // ─── Services (Windows) — native RPC detail/start ───────────────────────────
-// (ServiceView, serviceView, and ListServices live in app.go.)
 
 // ServiceDetail returns full detail for a single named service.
 func (a *App) ServiceDetail(sessionID, hostname, name string) (ServiceView, error) {

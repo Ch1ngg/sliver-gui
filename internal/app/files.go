@@ -197,11 +197,7 @@ func (a *App) Chtimes(sessionID, path string, atime, mtime int64) error {
 	return err
 }
 
-// features.go wires the remaining Sliver RPCs the GUI was missing, bringing the
-// operator surface close to parity with the official client: post-exploitation
-// commands (grep/mount/memfiles/ssh/reg-hive), a Services panel, and several
-// server-level views (certificates, compiler, builders, HTTP-C2 profiles,
-// traffic/shellcode encoders).
+// Post-exploitation file operations complement the basic browser RPCs above.
 
 // ─── Post-exploitation console commands ─────────────────────────────────────
 

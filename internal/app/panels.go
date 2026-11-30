@@ -9,9 +9,8 @@ import (
 	"github.com/bishopfox/sliver/protobuf/sliverpb"
 )
 
-// panels.go implements: File Browser, Process Browser, Credential Auto-Populate,
-// Kill Chain Tracker, Engagement Timer, Internal/External IP resolution,
-// and Builder Streaming.
+// panels.go implements the file and process browsers plus internal/external IP
+// resolution.
 
 // ─── File Browser ─────────────────────────────────────────────────────────────
 
