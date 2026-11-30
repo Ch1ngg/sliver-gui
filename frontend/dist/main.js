@@ -67,8 +67,8 @@ function uiDialog({ title, message, input, placeholder, okLabel = 'OK', danger =
     const inputHtml = input
       ? `<input id="ui-dlg-input" type="text" value="${(placeholder || '').replace(/"/g, '&quot;')}" style="width:100%;box-sizing:border-box;margin-top:10px;padding:7px 9px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:5px;font-size:13px">`
       : '';
-    ov.innerHTML = `<div style="min-width:300px;max-width:440px;background:var(--panel,var(--bg));border:1px solid var(--border);border-radius:8px;padding:18px 18px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4)">
-      ${title ? `<div style="font-weight:600;font-size:13.5px;margin-bottom:6px">${title}</div>` : ''}
+    ov.innerHTML = `<div role="dialog" aria-modal="true" ${title ? 'aria-labelledby="ui-dlg-title"' : 'aria-label="Confirmation"'} style="min-width:300px;max-width:440px;background:var(--panel,var(--bg));border:1px solid var(--border);border-radius:8px;padding:18px 18px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4)">
+      ${title ? `<div id="ui-dlg-title" style="font-weight:600;font-size:13.5px;margin-bottom:6px">${title}</div>` : ''}
       <div style="font-size:13px;color:var(--muted)">${message}</div>${inputHtml}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
         <button id="ui-dlg-cancel" class="btn small">Cancel</button>
@@ -77,6 +77,7 @@ function uiDialog({ title, message, input, placeholder, okLabel = 'OK', danger =
     document.body.appendChild(ov);
     const inp = ov.querySelector('#ui-dlg-input');
     if (inp) { inp.focus(); inp.select(); }
+    else ov.querySelector('#ui-dlg-ok').focus();
     const done = val => { ov.remove(); document.removeEventListener('keydown', onKey); resolve(val); };
     const onOk = () => done(input ? (inp.value || '') : true);
     const onCancel = () => done(input ? null : false);
@@ -306,6 +307,7 @@ function renderEventsList() {
     ? eventLog.map(e => `<div class="event-entry"><span class="event-time">${esc(e.time)}</span><span class="event-type" style="color:${eventColor(e.type)};font-weight:bold">${esc(e.type)}</span><span class="event-detail">${esc(e.detail)}</span></div>`).join('')
     : '<div style="padding:10px;color:var(--muted)">No events yet.</div>';
   targets.forEach(el => el.innerHTML = rows);
+  window.ListenersUI?.renderEvents?.(eventLog);
 }
 
 // ── Refresh all agents ─────────────────────────────────────────────────────
@@ -2017,7 +2019,8 @@ document.querySelectorAll('.tb-btn').forEach(btn => {
 function openViewPanel(id, title, content) {
   document.getElementById('modal-title').textContent = title;
   const body = document.getElementById('modal-body');
-  body.classList.remove('gen-modal-body');
+  body.classList.remove('gen-modal-body', 'lis-modal-body');
+  document.querySelector('.modal').classList.toggle('lis-modal', id === '_listeners');
   body.innerHTML = content;
   document.getElementById('modal-overlay').classList.remove('hidden');
 }
@@ -2930,43 +2933,7 @@ function genFromProfile(p) {
 }
 
 function openListenersPanel() {
-  const content = `<div class="listener-layout">
-    <div class="panel"><h3>Start Listener</h3>
-      <div class="field-row"><label>Type</label><select id="ls-type"><option value="mtls">mTLS</option><option value="http">HTTP</option><option value="https">HTTPS</option><option value="dns">DNS</option></select></div>
-      <div class="field-row"><label>Host</label><input id="ls-host" value="0.0.0.0"/></div>
-      <div class="field-row"><label>Port</label><input id="ls-port" type="number" value="8443"/></div>
-      <button class="btn accent" id="ls-start" style="width:100%;margin-top:6px">Start</button>
-      <div id="ls-msg" class="status-msg"></div>
-    </div>
-    <div class="panel"><h3>Active Listeners</h3><div id="ls-list"></div></div>
-  </div>`;
-  openViewPanel('_listeners', 'Listeners', content);
-  setTimeout(wireListeners, 0);
-}
-async function wireListeners() {
-  const startBtn = document.getElementById('ls-start'); if (!startBtn) return;
-  startBtn.addEventListener('click', async () => {
-    const type = document.getElementById('ls-type').value;
-    const host = document.getElementById('ls-host').value.trim()||'0.0.0.0';
-    const port = parseInt(document.getElementById('ls-port').value)||8443;
-    const msg = document.getElementById('ls-msg');
-    msg.textContent = 'Starting...'; msg.className = 'status-msg';
-    try {
-      if (type==='mtls') await App().StartMTLSListener({host,port});
-      else if (type==='https') await App().StartHTTPListener({host,port,secure:true});
-      else if (type==='http') await App().StartHTTPListener({host,port,secure:false});
-      else if (type==='dns') await App().StartDNSListener({domains:[host]});
-      msg.textContent = `${type.toUpperCase()} started on :${port}`; msg.className = 'status-msg ok';
-    } catch(e) { msg.textContent = String(e); msg.className = 'status-msg err'; }
-    refreshListenerList();
-  });
-  refreshListenerList();
-}
-async function refreshListenerList() {
-  const el = document.getElementById('ls-list'); if (!el) return;
-  const jobs = await App().ListJobs().catch(() => []);
-  if (!jobs?.length) { el.innerHTML = '<div style="color:var(--muted);font-size:12px">None active</div>'; return; }
-  el.innerHTML = jobs.map(j => `<div style="padding:4px 0;font-size:12.5px;display:flex;justify-content:space-between;border-bottom:1px solid var(--border)"><span data-no-i18n>${esc(j.name)} (${esc(j.protocol)} :${j.port})</span><button class="btn small danger" onclick="App().KillJob(${j.id}).then(refreshListenerList)">Kill</button></div>`).join('');
+  return window.ListenersUI.open();
 }
 
 function openGeneratePanel(prefill) {

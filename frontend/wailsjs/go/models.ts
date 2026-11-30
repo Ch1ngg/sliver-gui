@@ -246,6 +246,22 @@ export namespace main {
 	        this.id = source["id"];
 	    }
 	}
+	export class CertificatePairSelection {
+	    token: string;
+	    certificateName: string;
+	    keyName: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CertificatePairSelection(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.token = source["token"];
+	        this.certificateName = source["certificateName"];
+	        this.keyName = source["keyName"];
+	    }
+	}
 	export class CompilerTargetView {
 	    goos: string;
 	    goarch: string;
@@ -658,8 +674,11 @@ export namespace main {
 	export class JobView {
 	    id: number;
 	    name: string;
+	    description: string;
 	    protocol: string;
 	    port: number;
+	    domains: string[];
+	    profileName: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new JobView(source);
@@ -669,8 +688,11 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.name = source["name"];
+	        this.description = source["description"];
 	        this.protocol = source["protocol"];
 	        this.port = source["port"];
+	        this.domains = source["domains"];
+	        this.profileName = source["profileName"];
 	    }
 	}
 	export class KillChainState {
@@ -695,6 +717,58 @@ export namespace main {
 	        this.domainAdmin = source["domainAdmin"];
 	        this.persistence = source["persistence"];
 	        this.lastUpdate = source["lastUpdate"];
+	    }
+	}
+	export class ListenerRequest {
+	    kind: string;
+	    host: string;
+	    port: number;
+	    tunnelIp: string;
+	    tcpCommsPort: number;
+	    keyExchangePort: number;
+	    domains: string;
+	    canaries: boolean;
+	    enforceOtp: boolean;
+	    domain: string;
+	    website: string;
+	    longPollTimeoutSeconds: number;
+	    longPollJitterSeconds: number;
+	    acme: boolean;
+	    randomizeJarm: boolean;
+	    certificateToken: string;
+	    profileName: string;
+	    compression: string;
+	    aesKey: string;
+	    aesIv: string;
+	    rc4Key: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ListenerRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.host = source["host"];
+	        this.port = source["port"];
+	        this.tunnelIp = source["tunnelIp"];
+	        this.tcpCommsPort = source["tcpCommsPort"];
+	        this.keyExchangePort = source["keyExchangePort"];
+	        this.domains = source["domains"];
+	        this.canaries = source["canaries"];
+	        this.enforceOtp = source["enforceOtp"];
+	        this.domain = source["domain"];
+	        this.website = source["website"];
+	        this.longPollTimeoutSeconds = source["longPollTimeoutSeconds"];
+	        this.longPollJitterSeconds = source["longPollJitterSeconds"];
+	        this.acme = source["acme"];
+	        this.randomizeJarm = source["randomizeJarm"];
+	        this.certificateToken = source["certificateToken"];
+	        this.profileName = source["profileName"];
+	        this.compression = source["compression"];
+	        this.aesKey = source["aesKey"];
+	        this.aesIv = source["aesIv"];
+	        this.rc4Key = source["rc4Key"];
 	    }
 	}
 	export class LootView {
@@ -1379,6 +1453,36 @@ export namespace main {
 	        this.port = source["port"];
 	        this.secure = source["secure"];
 	    }
+	}
+	export class StartListenerResult {
+	    job: JobView;
+	
+	    static createFrom(source: any = {}) {
+	        return new StartListenerResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.job = this.convertValues(source["job"], JobView);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class StartMTLSReq {
 	    host: string;

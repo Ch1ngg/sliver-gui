@@ -30,6 +30,8 @@ export function ChangeDir(arg1:string,arg2:string):Promise<string>;
 
 export function Chmod(arg1:string,arg2:string,arg3:string):Promise<void>;
 
+export function ChooseCertificatePair():Promise<main.CertificatePairSelection>;
+
 export function Chown(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function Chtimes(arg1:string,arg2:string,arg3:number,arg4:number):Promise<void>;
@@ -410,6 +412,8 @@ export function StartInteractiveShell(arg1:string,arg2:string,arg3:boolean):Prom
 
 export function StartInteractiveShellStream(arg1:string):Promise<void>;
 
+export function StartListener(arg1:main.ListenerRequest):Promise<main.StartListenerResult>;
+
 export function StartMTLSListener(arg1:main.StartMTLSReq):Promise<void>;
 
 export function StartMonitor():Promise<void>;
@@ -429,6 +433,8 @@ export function StartStagerListener(arg1:string,arg2:number,arg3:string):Promise
 export function StartWGListener(arg1:main.StartWGReq):Promise<void>;
 
 export function StopInteractiveShell(arg1:string):Promise<void>;
+
+export function StopJobs(arg1:Array<number>):Promise<void>;
 
 export function StopMonitor():Promise<void>;
 

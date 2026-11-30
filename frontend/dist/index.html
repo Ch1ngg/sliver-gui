@@ -149,10 +149,10 @@
 
 <!-- Modal window for config views (Generate, Listeners, Builds, Profiles, etc.) -->
 <div id="modal-overlay" class="modal-overlay hidden">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-head">
       <span id="modal-title" class="modal-title">Panel</span>
-      <button id="modal-close" class="modal-close">×</button>
+      <button id="modal-close" class="modal-close" aria-label="Close">×</button>
     </div>
     <div class="modal-body" id="modal-body"></div>
   </div>
@@ -179,6 +179,7 @@
 
 <script src="./i18n.js"></script>
 <script src="./generate.js"></script>
+<script src="./listeners.js"></script>
 <script src="./main.js"></script>
 </body>
 </html>

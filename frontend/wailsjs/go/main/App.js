@@ -58,6 +58,10 @@ export function Chmod(arg1, arg2, arg3) {
   return window['go']['main']['App']['Chmod'](arg1, arg2, arg3);
 }
 
+export function ChooseCertificatePair() {
+  return window['go']['main']['App']['ChooseCertificatePair']();
+}
+
 export function Chown(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['Chown'](arg1, arg2, arg3, arg4);
 }
@@ -818,6 +822,10 @@ export function StartInteractiveShellStream(arg1) {
   return window['go']['main']['App']['StartInteractiveShellStream'](arg1);
 }
 
+export function StartListener(arg1) {
+  return window['go']['main']['App']['StartListener'](arg1);
+}
+
 export function StartMTLSListener(arg1) {
   return window['go']['main']['App']['StartMTLSListener'](arg1);
 }
@@ -856,6 +864,10 @@ export function StartWGListener(arg1) {
 
 export function StopInteractiveShell(arg1) {
   return window['go']['main']['App']['StopInteractiveShell'](arg1);
+}
+
+export function StopJobs(arg1) {
+  return window['go']['main']['App']['StopJobs'](arg1);
 }
 
 export function StopMonitor() {
