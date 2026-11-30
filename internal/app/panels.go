@@ -1,10 +1,12 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/bishopfox/sliver/protobuf/commonpb"
 	"github.com/bishopfox/sliver/protobuf/sliverpb"
@@ -66,7 +68,10 @@ func (a *App) FileBrowserRoots(sessionID string) FileBrowserRootsResult {
 
 	mounts, err := a.ListMounts(sessionID)
 	if err != nil {
-		result.Error = err.Error()
+		result.Roots = a.windowsRootsByLs(sessionID)
+		if len(result.Roots) == 0 {
+			result.Error = err.Error()
+		}
 		return result
 	}
 	result.Roots = make([]FileRoot, 0, len(mounts))
@@ -91,6 +96,38 @@ func windowsFileRootPath(path string) string {
 		return path + `\`
 	}
 	return path
+}
+
+// windowsRootsByLs is a fallback for Windows Mount failing when any volume is
+// offline (for example an empty card reader). Probe drive roots independently so
+// one unavailable device does not hide every usable drive.
+func (a *App) windowsRootsByLs(sessionID string) []FileRoot {
+	client, err := a.requireClient()
+	if err != nil {
+		return nil
+	}
+	baseCtx := a.ctx
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(baseCtx, 10*time.Second)
+	defer cancel()
+	roots := make([]FileRoot, 0, 4)
+	for drive := 'A'; drive <= 'Z' && ctx.Err() == nil; drive++ {
+		root := string(drive) + `:\`
+		resp, err := client.RPC.Ls(ctx, &sliverpb.LsReq{
+			Path:    root,
+			Request: &commonpb.Request{SessionID: sessionID},
+		})
+		if err != nil || resp == nil {
+			continue
+		}
+		roots = append(roots, FileRoot{Name: root, Path: root})
+	}
+	if len(roots) == 0 {
+		return nil
+	}
+	return roots
 }
 
 // FileBrowserList lists files at a path for the visual file browser.

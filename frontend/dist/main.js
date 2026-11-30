@@ -3354,7 +3354,7 @@ async function openFileBrowser(sessionID) {
       return `<div class="fb-item${f.isDir ? ' dir' : ''}" data-index="${index}" tabindex="0" role="button">
         <span class="fb-icon">${fileIcon(f.name, f.isDir)}</span>
         <span class="fb-name" data-no-i18n>${esc(f.name)}</span>
-        <span class="fb-size" data-no-i18n>${f.isDir && !entry.root ? '—' : fmtSize(f.size || 0)}</span>
+        <span class="fb-size" data-no-i18n>${(f.isDir && !entry.root) || (entry.root && !f.size) ? '—' : fmtSize(f.size || 0)}</span>
         <span class="fb-mode" data-no-i18n>${esc(f.mode || '')}</span>
       </div>`;
     }).join('');

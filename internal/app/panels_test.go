@@ -24,6 +24,8 @@ type fileRootsRPC struct {
 	mountErr     error
 	mountCalls   int
 	mountRequest *sliverpb.MountReq
+	lsRoots      map[string]*sliverpb.Ls
+	lsCalls      []string
 }
 
 func (r *fileRootsRPC) GetSessions(context.Context, *commonpb.Empty, ...grpc.CallOption) (*clientpb.Sessions, error) {
@@ -40,6 +42,14 @@ func (r *fileRootsRPC) Mount(_ context.Context, req *sliverpb.MountReq, _ ...grp
 		return nil, r.mountErr
 	}
 	return r.mountResult, nil
+}
+
+func (r *fileRootsRPC) Ls(_ context.Context, req *sliverpb.LsReq, _ ...grpc.CallOption) (*sliverpb.Ls, error) {
+	r.lsCalls = append(r.lsCalls, req.Path)
+	if result := r.lsRoots[req.Path]; result != nil {
+		return result, nil
+	}
+	return nil, errors.New("The device is not ready")
 }
 
 func TestFileBrowserRootsWindows(t *testing.T) {
@@ -70,6 +80,30 @@ func TestFileBrowserRootsWindows(t *testing.T) {
 	}
 	if rpc.mountRequest.GetRequest().GetSessionID() != "target" {
 		t.Errorf("Mount session ID = %q, want target", rpc.mountRequest.GetRequest().GetSessionID())
+	}
+}
+
+func TestFileBrowserRootsMountFallbackUsesAvailableDrives(t *testing.T) {
+	rpc := &fileRootsRPC{
+		sessions: []*clientpb.Session{{ID: "target", OS: "windows"}},
+		mountErr: errors.New("rpc error: code = FailedPrecondition desc = The device is not ready."),
+		lsRoots: map[string]*sliverpb.Ls{
+			`C:\`: {Path: `C:\`},
+			`D:\`: {Path: `D:\`},
+		},
+	}
+	a := &App{client: &sliverclient.Client{RPC: rpc}}
+
+	got := a.FileBrowserRoots("target")
+	want := FileBrowserRootsResult{OS: "windows", Roots: []FileRoot{
+		{Name: `C:\`, Path: `C:\`},
+		{Name: `D:\`, Path: `D:\`},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("FileBrowserRoots() = %#v, want %#v", got, want)
+	}
+	if len(rpc.lsCalls) != 26 || rpc.lsCalls[0] != `A:\` || rpc.lsCalls[25] != `Z:\` {
+		t.Fatalf("Ls probe calls = %#v, want A-Z drive roots", rpc.lsCalls)
 	}
 }
 
