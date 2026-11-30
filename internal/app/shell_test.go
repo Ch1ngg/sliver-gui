@@ -1,8 +1,27 @@
 package app
 
-import "testing"
+import (
+	"context"
+	"testing"
 
-func TestInteractiveShellEncoding(t *testing.T) {
+	"sliver-gui/internal/sliverclient"
+
+	"github.com/bishopfox/sliver/protobuf/clientpb"
+	"github.com/bishopfox/sliver/protobuf/commonpb"
+	"github.com/bishopfox/sliver/protobuf/rpcpb"
+	"google.golang.org/grpc"
+)
+
+type shellSessionRPC struct {
+	rpcpb.SliverRPCClient
+	sessions []*clientpb.Session
+}
+
+func (r shellSessionRPC) GetSessions(context.Context, *commonpb.Empty, ...grpc.CallOption) (*clientpb.Sessions, error) {
+	return &clientpb.Sessions{Sessions: r.sessions}, nil
+}
+
+func TestGetSessionTextEncoding(t *testing.T) {
 	tests := []struct {
 		name   string
 		locale string
@@ -30,19 +49,24 @@ func TestInteractiveShellEncoding(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			a := &App{shells: map[string]*shellHandle{
-				"42": {tunnelID: 42, sessionID: "target", locale: tc.locale},
-			}}
-			if got := a.InteractiveShellEncoding("42"); got != tc.want {
-				t.Fatalf("InteractiveShellEncoding(42) = %q, want %q for locale %q", got, tc.want, tc.locale)
+			a := &App{client: &sliverclient.Client{RPC: shellSessionRPC{sessions: []*clientpb.Session{
+				{ID: "target", Locale: tc.locale},
+			}}}}
+			if got := a.GetSessionTextEncoding("target"); got != tc.want {
+				t.Fatalf("GetSessionTextEncoding(target) = %q, want %q for locale %q", got, tc.want, tc.locale)
 			}
 		})
 	}
 }
 
-func TestInteractiveShellEncodingUnknownTunnelDefaultsToUTF8(t *testing.T) {
+func TestGetSessionTextEncodingDefaultsToUTF8(t *testing.T) {
 	a := &App{}
-	if got := a.InteractiveShellEncoding("missing"); got != "utf-8" {
-		t.Fatalf("InteractiveShellEncoding(missing) = %q, want utf-8", got)
+	if got := a.GetSessionTextEncoding("missing"); got != "utf-8" {
+		t.Fatalf("GetSessionTextEncoding without a client = %q, want utf-8", got)
+	}
+
+	a.client = &sliverclient.Client{RPC: shellSessionRPC{}}
+	if got := a.GetSessionTextEncoding("missing"); got != "utf-8" {
+		t.Fatalf("GetSessionTextEncoding for an unknown session = %q, want utf-8", got)
 	}
 }

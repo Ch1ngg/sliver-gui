@@ -94,20 +94,29 @@ class FakeDocument {
   addEventListener(type, listener) { this.listeners[type] = listener; }
 }
 
-function createBrowserComponent(encoding = 'utf-8') {
+function createBrowserComponent(encoding = 'utf-8', hooks = {}) {
   const document = new FakeDocument();
   document.getElementById('graph-view').classList.add('hidden');
   const listeners = new Map();
   let nextTunnel = 40;
   const sent = [];
+  const calls = { encoding: 0, start: 0 };
   const app = {
     ListSavedConfigs: async () => [],
     AppVersion: async () => null,
     ListSessions: async () => [],
     ListBeacons: async () => [],
     GetPivotGraph: async () => [],
-    StartInteractiveShell: async () => String(++nextTunnel),
-    InteractiveShellEncoding: async () => encoding,
+    GetSessionTextEncoding: async sessionID => {
+      calls.encoding++;
+      return hooks.getEncoding ? hooks.getEncoding(sessionID) : encoding;
+    },
+    StartInteractiveShell: async () => {
+      calls.start++;
+      const tunnelID = String(++nextTunnel);
+      if (hooks.onStart) hooks.onStart(tunnelID);
+      return tunnelID;
+    },
     SendShellData: async (tunnelID, data) => { sent.push({ tunnelID, data }); },
     StopInteractiveShell: async () => {},
   };
@@ -147,6 +156,8 @@ function createBrowserComponent(encoding = 'utf-8') {
     document,
     runtime,
     sent,
+    calls,
+    tunnelID: () => String(nextTunnel),
     run: expression => vm.runInContext(expression, context),
     openShell: async () => {
       await vm.runInContext('openInteractiveShell("agent-1", { hostname: "target", os: "windows" })', context);
@@ -157,6 +168,34 @@ function createBrowserComponent(encoding = 'utf-8') {
 }
 
 function b64(bytes) { return Buffer.from(bytes).toString('base64'); }
+
+test('encoding query completes before startup and immediate output and close are handled', async () => {
+  let resolveEncoding;
+  const browser = createBrowserComponent('utf-8', {
+    getEncoding: () => new Promise(resolve => { resolveEncoding = resolve; }),
+    onStart: tunnelID => {
+      setTimeout(() => {
+        browser.runtime.emit(`sliver:shell:${tunnelID}`, b64(Buffer.from('early> ', 'utf8')));
+        browser.runtime.emit(`sliver:shell-closed:${tunnelID}`);
+      }, 0);
+    },
+  });
+
+  const opening = browser.run('openInteractiveShell("agent-1", { hostname: "target", os: "windows" })');
+  assert.equal(browser.calls.encoding, 1);
+  assert.equal(browser.calls.start, 0);
+  assert.equal(browser.run('shellDecoders.size'), 0);
+
+  resolveEncoding('utf-8');
+  await opening;
+  await new Promise(resolve => setImmediate(resolve));
+  const tunnelID = browser.tunnelID();
+  assert.equal(browser.calls.start, 1);
+  assert.equal(browser.shellOutput(tunnelID), 'early> \n[*] shell closed\n');
+  assert.equal(browser.run('shellDecoders.size'), 0);
+  assert.equal(browser.runtime.has(`sliver:shell:${tunnelID}`), false);
+  assert.equal(browser.runtime.has(`sliver:shell-closed:${tunnelID}`), false);
+});
 
 test('interactive shell decodes a GB18030 character split across Base64 chunks', async () => {
   const browser = createBrowserComponent('gb18030');
@@ -204,23 +243,45 @@ test('shell close flushes pending bytes and removes decoder and event state', as
   assert.equal(browser.shellOutput(tunnelID), '\ufffd\n[*] shell closed\n');
 });
 
-test('Beacon toast and Event Log never display raw binary event data', () => {
+test('Wails facade exposes only the pre-start session encoding query', () => {
+  const js = fs.readFileSync(path.join(__dirname, '../wailsjs/go/main/App.js'), 'utf8');
+  const declarations = fs.readFileSync(path.join(__dirname, '../wailsjs/go/main/App.d.ts'), 'utf8');
+  assert.match(js, /export function GetSessionTextEncoding\(arg1\)/);
+  assert.match(js, /\['GetSessionTextEncoding'\]\(arg1\)/);
+  assert.match(declarations, /export function GetSessionTextEncoding\(arg1:string\):Promise<string>;/);
+  assert.doesNotMatch(js, /InteractiveShellEncoding/);
+  assert.doesNotMatch(declarations, /InteractiveShellEncoding/);
+});
+
+test('Beacon toast and Event Log strictly follow binary and text dataKind', () => {
   const browser = createBrowserComponent();
   browser.run('wireEventStream()');
-  const binary = '\x08\x01\x12\x05host\ufffd';
+  // Valid protobuf: field 1, length 13, followed by printable ASCII. Its LF/CR
+  // prefix passed the old heuristic and must now remain hidden by metadata.
+  const printableProtobuf = '\n\rabcdefghijklm';
 
-  browser.runtime.emit('sliver:event', { type: 'beacon-registered', data: binary });
+  browser.runtime.emit('sliver:event', { type: 'beacon-taskresult', dataKind: 'binary', data: printableProtobuf });
+  assert.equal(browser.run('eventLog[0].detail'), '[binary event data]');
+
+  browser.runtime.emit('sliver:event', { type: 'beacon-registered', dataKind: 'binary', data: printableProtobuf });
   assert.equal(browser.run('eventLog[0].detail'), '[binary event data]');
   assert.equal(browser.document.getElementById('toasts').children.at(-1).textContent, 'Beacon registered');
 
   browser.runtime.emit('sliver:event', {
     type: 'beacon-registered',
-    data: binary,
+    dataKind: 'binary',
+    data: printableProtobuf,
     session: { hostname: '主机', os: 'windows', username: '用户' },
   });
   assert.equal(browser.run('eventLog[0].detail'), '主机 (windows) 用户');
   assert.equal(browser.document.getElementById('toasts').children.at(-1).textContent, 'Beacon registered: 主机');
 
-  browser.runtime.emit('sliver:event', { type: 'job', data: '完成 ✓\nnext line' });
-  assert.equal(browser.run('eventLog[0].detail'), '完成 ✓\nnext line');
+  const text = '解码失败：\ufffd\n完成 ✓';
+  browser.runtime.emit('sliver:event', { type: 'client-toast', dataKind: 'text', data: text });
+  assert.equal(browser.run('eventLog[0].detail'), text);
+
+  browser.runtime.emit('sliver:event', { type: 'unknown-event', data: 'not confirmed text' });
+  assert.equal(browser.run('eventLog[0].detail'), '[binary event data]');
+  browser.runtime.emit('sliver:event', { type: 'session-connected', dataKind: 'none', data: '' });
+  assert.equal(browser.run('eventLog[0].detail'), '');
 });

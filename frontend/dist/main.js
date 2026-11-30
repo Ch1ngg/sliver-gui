@@ -259,21 +259,14 @@ document.getElementById('disconnect-btn').addEventListener('click', async () => 
 });
 
 // ── Event Stream ───────────────────────────────────────────────────────────
-// Raw event payloads are not necessarily text. Keep ordinary printable UTF-8
-// messages, but never render protobuf/binary bytes as mojibake.
+// The backend classifies event payloads before they reach the UI. Unknown or
+// missing metadata is binary-safe: printable protobuf bytes are never guessed
+// to be text, while legitimate U+FFFD in explicit text events is preserved.
 const binaryEventLabel = '[binary event data]';
-const eventUTF8Encoder = new TextEncoder();
-const eventUTF8Decoder = new TextDecoder('utf-8', { fatal: true });
-function safeEventText(data) {
-  if (data == null || data === '') return '';
-  if (typeof data !== 'string' || data.includes('\ufffd')) return binaryEventLabel;
-  try {
-    // Reject lone surrogates; TextEncoder would otherwise silently replace them.
-    if (eventUTF8Decoder.decode(eventUTF8Encoder.encode(data)) !== data) return binaryEventLabel;
-  } catch (e) { return binaryEventLabel; }
-  // Preserve normal whitespace, but reject NUL/C0/C1 controls and noncharacters.
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufffe\uffff]/.test(data)) return binaryEventLabel;
-  return data;
+function safeEventText(ev) {
+  if (ev.dataKind === 'none') return '';
+  if (ev.dataKind === 'text' && typeof ev.data === 'string') return ev.data;
+  return binaryEventLabel;
 }
 function wireEventStream() {
   if (!window.runtime) return;
@@ -293,7 +286,7 @@ function wireEventStream() {
 function logEvent(ev) {
   const detail = ev.session
     ? `${ev.session.hostname} (${ev.session.os}) ${ev.session.username||''}`
-    : safeEventText(ev.data);
+    : safeEventText(ev);
   eventLog.unshift({ time: new Date().toLocaleTimeString(), type: ev.type||'unknown', detail });
   if (eventLog.length > EVENT_MAX) eventLog.length = EVENT_MAX;
   renderEventsList(); // live-update any open/pinned event views
@@ -1897,6 +1890,9 @@ function flushShellDecoder(tunnelID) {
 async function openInteractiveShell(agentId, obj) {
   const host = obj ? (obj.hostname || obj.id.slice(0,8)) : agentId;
   const isWin = obj && (obj.os||'').toLowerCase().includes('windows');
+  let encoding = 'utf-8';
+  try { encoding = await App().GetSessionTextEncoding(agentId) || 'utf-8'; }
+  catch (e) { /* unavailable target metadata uses the UTF-8 default */ }
   let tid;
   try {
     tid = await App().StartInteractiveShell(agentId, '', !isWin);  // '' = implant default shell
@@ -1904,10 +1900,9 @@ async function openInteractiveShell(agentId, obj) {
     return appendOut(agentId, `[error] could not start shell: ${e}`, 'err');
   }
 
+  // No awaits after StartInteractiveShell: install decoder and stream handlers
+  // in this turn so the first output and an immediate close cannot be missed.
   const dockId = `shell-${tid}`;
-  let encoding = 'utf-8';
-  try { encoding = await App().InteractiveShellEncoding(tid) || 'utf-8'; }
-  catch (e) { /* older backends and closed tunnels use the UTF-8 default */ }
   shellDecoders.set(tid, createShellDecoder(encoding));
   const evtOut = `sliver:shell:${tid}`, evtClose = `sliver:shell-closed:${tid}`;
   // Register as a shell tab so closeTab() can tear the tunnel down.

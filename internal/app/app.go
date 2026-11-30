@@ -304,12 +304,21 @@ func (a *App) startEventStream() {
 
 func eventPayload(event *clientpb.Event) map[string]interface{} {
 	data := ""
-	if event.EventType != "beacon-registered" {
-		data = decodeText(event.Data)
+	dataKind := "none"
+	if len(event.Data) > 0 {
+		// Bytes are binary by default. Only event types with a documented plain
+		// text payload may expose display data; protobuf and unknown events do not.
+		dataKind = "binary"
+		switch event.EventType {
+		case "client-toast", "external-build-failed", "external-build-completed":
+			data = decodeText(event.Data)
+			dataKind = "text"
+		}
 	}
 	payload := map[string]interface{}{
-		"type": event.EventType,
-		"data": data,
+		"type":     event.EventType,
+		"data":     data,
+		"dataKind": dataKind,
 	}
 	if event.Session != nil {
 		payload["session"] = map[string]interface{}{

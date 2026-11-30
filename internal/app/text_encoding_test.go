@@ -232,6 +232,9 @@ func TestEventPayloadBeaconRegistration(t *testing.T) {
 	if got := payload["data"]; got != "" {
 		t.Errorf("beacon data contains raw payload: %q", got)
 	}
+	if got := payload["dataKind"]; got != "binary" {
+		t.Errorf("beacon dataKind = %q, want binary", got)
+	}
 	session, ok := payload["session"].(map[string]interface{})
 	if !ok {
 		t.Fatalf("beacon session payload has type %T", payload["session"])
@@ -253,6 +256,9 @@ func TestEventPayloadMalformedBeaconDoesNotExposeBinary(t *testing.T) {
 	if got := payload["data"]; got != "" {
 		t.Errorf("malformed beacon data = %q, want empty safe fallback", got)
 	}
+	if got := payload["dataKind"]; got != "binary" {
+		t.Errorf("malformed beacon dataKind = %q, want binary", got)
+	}
 	if _, ok := payload["session"]; ok {
 		t.Errorf("malformed beacon unexpectedly produced session metadata: %#v", payload["session"])
 	}
@@ -261,14 +267,13 @@ func TestEventPayloadMalformedBeaconDoesNotExposeBinary(t *testing.T) {
 func TestEventPayloadPreservesOtherEvents(t *testing.T) {
 	event := &clientpb.Event{
 		EventType: "session-connected",
-		Data:      []byte("connected"),
 		Session: &clientpb.Session{
 			ID: "session-id", Hostname: "host", Username: "user", OS: "linux", Arch: "amd64", Locale: "en_US.UTF-8",
 		},
 		Job: &clientpb.Job{ID: 7, Name: "job"},
 	}
 	payload := eventPayload(event)
-	if payload["type"] != event.EventType || payload["data"] != "connected" {
+	if payload["type"] != event.EventType || payload["data"] != "" || payload["dataKind"] != "none" {
 		t.Errorf("basic event fields changed: %#v", payload)
 	}
 	session := payload["session"].(map[string]interface{})
@@ -278,5 +283,31 @@ func TestEventPayloadPreservesOtherEvents(t *testing.T) {
 	job := payload["job"].(map[string]interface{})
 	if job["id"] != event.Job.ID || job["name"] != event.Job.Name {
 		t.Errorf("job payload changed: %#v", job)
+	}
+}
+
+func TestEventPayloadExplicitTextData(t *testing.T) {
+	text := "解码失败：\ufffd\n完成 ✓"
+	for _, eventType := range []string{"client-toast", "external-build-failed", "external-build-completed"} {
+		t.Run(eventType, func(t *testing.T) {
+			payload := eventPayload(&clientpb.Event{EventType: eventType, Data: []byte(text)})
+			if payload["dataKind"] != "text" || payload["data"] != text {
+				t.Fatalf("text event payload = %#v, want exact text and dataKind text", payload)
+			}
+		})
+	}
+}
+
+func TestEventPayloadBinaryDataNeverBecomesDisplayText(t *testing.T) {
+	// This is valid protobuf (field 1, length 13) made entirely from bytes that
+	// the previous frontend heuristic could mistake for printable text.
+	raw := append([]byte{0x0a, 0x0d}, []byte("abcdefghijklm")...)
+	for _, eventType := range []string{"beacon-taskresult", "session-connected", "unknown-event"} {
+		t.Run(eventType, func(t *testing.T) {
+			payload := eventPayload(&clientpb.Event{EventType: eventType, Data: raw})
+			if payload["dataKind"] != "binary" || payload["data"] != "" {
+				t.Fatalf("binary event payload = %#v, want empty data and dataKind binary", payload)
+			}
+		})
 	}
 }

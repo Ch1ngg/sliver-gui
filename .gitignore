@@ -11,8 +11,13 @@ dist/
 *.so
 *.dylib
 
-# Wails generated bindings/dev artifacts
-frontend/wailsjs/
+# Wails generated bindings/dev artifacts. Keep the application facade under
+# review while continuing to ignore runtime and generated model churn.
+frontend/wailsjs/**
+!frontend/wailsjs/go/
+!frontend/wailsjs/go/main/
+!frontend/wailsjs/go/main/App.js
+!frontend/wailsjs/go/main/App.d.ts
 frontend/dist/wailsjs/
 node_modules/
 
