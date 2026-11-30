@@ -16,7 +16,7 @@ var (
 
 // decodeText converts one-shot command output to Unicode. Valid UTF-8 is kept
 // byte-for-byte; legacy encodings are detected only after UTF-8, BOM, and
-// explicit target locale codeset checks. Locale defaults remain a fallback.
+// known non-UTF-8 target locale checks. Unknown locales use detection first.
 func decodeText(data []byte, localeHint ...string) string {
 	if len(data) == 0 {
 		return ""
@@ -40,8 +40,9 @@ func decodeText(data []byte, localeHint ...string) string {
 		if strings.TrimSpace(hint) == "" {
 			continue
 		}
-		if name, ok := explicitLocaleEncoding(hint); ok {
-			if decoded, decodedOK := decodeWithEncoding(name, data); decodedOK {
+		name := localeToEncoding(hint)
+		if name != "utf-8" {
+			if decoded, ok := decodeWithEncoding(name, data); ok {
 				return decoded
 			}
 		}

@@ -100,12 +100,29 @@ func TestDecodeTextInternational(t *testing.T) {
 	}
 }
 
-func TestDecodeTextExplicitLocalePrecedesDetection(t *testing.T) {
-	encoded := encodeTextFixture(t, "gbk", "中文")
-	for range 32 {
-		if got := decodeText(encoded, "zh_CN.GBK"); got != "中文" {
-			t.Fatalf("decodeText(GBK 中文, zh_CN.GBK) = %q, want 中文", got)
-		}
+func TestDecodeTextLocalePrecedesDetection(t *testing.T) {
+	tests := []struct {
+		name   string
+		codec  string
+		text   string
+		locale string
+	}{
+		{name: "explicit GBK codeset", codec: "gbk", text: "中文", locale: "zh_CN.GBK"},
+		{name: "IETF Simplified Chinese", codec: "gbk", text: "中文", locale: "zh-CN"},
+		{name: "IETF Traditional Chinese", codec: "big5", text: "中文", locale: "zh-TW"},
+		{name: "IETF Japanese", codec: "shift_jis", text: "日本語", locale: "ja-JP"},
+		{name: "IETF Korean", codec: "euc-kr", text: "한국어", locale: "ko-KR"},
+		{name: "IETF Russian", codec: "windows-1251", text: "Привет", locale: "ru-RU"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			encoded := encodeTextFixture(t, tc.codec, tc.text)
+			for range 32 {
+				if got := decodeText(encoded, tc.locale); got != tc.text {
+					t.Fatalf("decodeText(%s %q, %s) = %q, want %q", tc.codec, tc.text, tc.locale, got, tc.text)
+				}
+			}
+		})
 	}
 }
 
