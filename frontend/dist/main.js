@@ -3288,33 +3288,12 @@ function profilesContent() {
   return `<div class="gen-page profiles-page">
     <div class="gen-content"><div class="gen-stack">
       <div class="gen-heading">
-        <div><div class="gen-eyebrow">Reusable configurations</div><h1>Profiles</h1><p>Save a complete implant configuration for repeatable builds, staging and deployment.</p></div>
-        <button class="btn small" type="button" onclick="pinProfiles()">📌 Pin to console</button>
+        <div><div class="gen-eyebrow">Saved configurations</div><h1>Profiles</h1><p>Reuse complete implant settings created from the Generate workspace.</p></div>
+        <div class="profiles-heading-actions"><button class="btn small" type="button" onclick="pinProfiles()">📌 Pin to console</button><button class="btn small accent" type="button" onclick="openGeneratePanel()">Open Generate</button></div>
       </div>
-      <form id="prof-form">
-        <section class="gen-card" aria-labelledby="prof-new-title">
-          <div class="gen-card-head"><span class="gen-section-icon">◇</span><div><h2 id="prof-new-title">New Profile</h2><p>Profiles are stored on the teamserver and can be reused by Generate and TCP Stage.</p></div></div>
-          <div class="gen-grid">
-            <div class="gen-field"><label for="prof-name">Name</label><input id="prof-name" name="name" placeholder="win-mtls" required/></div>
-            <div class="gen-field"><label for="prof-format">Format</label><select id="prof-format" name="format"><option value="exe">Executable</option><option value="shared">Shared Lib</option><option value="archive">Go archive</option><option value="service">Service</option><option value="shellcode">Shellcode</option></select></div>
-            <div class="gen-field"><label for="prof-goos">OS</label><select id="prof-goos" name="goos"><option value="windows">Windows</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></div>
-            <div class="gen-field"><label for="prof-goarch">Arch</label><select id="prof-goarch" name="goarch"><option value="amd64">amd64</option><option value="386">386</option><option value="arm64">arm64</option></select></div>
-            <div class="gen-field profiles-span-2"><label for="prof-c2">C2 URL</label><input id="prof-c2" name="c2Url" placeholder="mtls://ip:port or https://host" required/></div>
-            <div class="gen-field profiles-span-2"><label for="prof-exports">Exported symbols</label><input name="exports" placeholder="SymbolOne, SymbolTwo" id="prof-exports"/><small>Comma-separated; shared libraries and archives only.</small></div>
-          </div>
-          <div class="gen-toggle-grid">
-            <label class="gen-toggle"><span><strong>Debug build</strong><small>Retain diagnostic information and verbose logging.</small></span><input type="checkbox" name="debug"/></label>
-            <label class="gen-toggle"><span><strong>Beacon mode</strong><small>Use asynchronous check-ins instead of an interactive session.</small></span><input type="checkbox" name="beacon" id="prof-beacon"/></label>
-          </div>
-          <div class="gen-grid" id="prof-beacon-options" hidden>
-            <div class="gen-field"><label for="prof-interval">Interval (s)</label><input id="prof-interval" name="interval" type="number" min="1" value="60"/></div>
-            <div class="gen-field"><label for="prof-jitter">Jitter (s)</label><input id="prof-jitter" name="jitter" type="number" min="0" value="30"/></div>
-          </div>
-          <div class="profiles-submit-row"><div id="prof-msg" class="prof-msg" role="status" aria-live="polite"></div><button id="prof-save" type="submit" class="btn accent">Save Profile</button></div>
-        </section>
-      </form>
       <section class="gen-card" aria-labelledby="prof-saved-title">
-        <div class="gen-card-head"><span class="gen-section-icon">▤</span><div><h2 id="prof-saved-title">Saved profiles</h2><p>Generate from a profile or remove configurations that are no longer needed.</p></div></div>
+        <div class="gen-card-head"><span class="gen-section-icon">▤</span><div><h2 id="prof-saved-title">Saved profiles</h2><p>Create a profile from Generate, then reuse it for future builds, staging and deployment.</p></div></div>
+        <div class="profiles-note"><strong>Create a profile:</strong> configure the implant in Generate, enter a <em>Reusable profile name</em> in the footer, then choose <em>Save profile</em>.</div>
         <div class="profiles-list" data-profiles-list><div class="profiles-empty">Loading profiles…</div></div>
       </section>
     </div></div>
@@ -3322,33 +3301,7 @@ function profilesContent() {
 }
 function openProfilesPanel() {
   openViewPanel('_profiles', 'Profiles', profilesContent());
-  wireProfileForm();
   refreshProfilesList();
-}
-function wireProfileForm() {
-  const f = document.getElementById('prof-form'); if (!f) return;
-  const beacon = document.getElementById('prof-beacon');
-  const beaconOptions = document.getElementById('prof-beacon-options');
-  const syncBeaconOptions = () => { if (beaconOptions) beaconOptions.hidden = !(beacon && beacon.checked); };
-  beacon?.addEventListener('change', syncBeaconOptions);
-  syncBeaconOptions();
-  f.addEventListener('submit', async e => {
-    e.preventDefault();
-    const req = { name:f.name.value, goos:f.goos.value, goarch:f.goarch.value, format:f.format.value, c2Url:f.c2Url.value, exports:f.exports.value, debug:f.debug.checked, beacon:f.beacon.checked, interval:parseInt(f.interval?.value)||60, jitter:parseInt(f.jitter?.value)||0 };
-    const msg = document.getElementById('prof-msg');
-    const save = document.getElementById('prof-save');
-    msg.textContent = 'Saving...'; msg.className = 'prof-msg';
-    if (save) { save.disabled = true; save.textContent = 'Saving…'; }
-    const r = await App().SaveImplantProfile(req).catch(e => String(e));
-    if (save) { save.disabled = false; save.textContent = 'Save Profile'; }
-    if (r) { msg.textContent = String(r); msg.className = 'prof-msg err'; }
-    else {
-      msg.textContent = 'Profile saved'; msg.className = 'prof-msg ok';
-      f.reset();
-      syncBeaconOptions();
-      refreshProfilesList();
-    }
-  });
 }
 async function refreshProfilesList() {
   const targets = document.querySelectorAll('[data-profiles-list]');
@@ -3357,7 +3310,7 @@ async function refreshProfilesList() {
   targets.forEach(el => {
     el.innerHTML = '';
     if (!profs?.length) {
-      el.innerHTML = '<div class="profiles-empty">No saved profiles yet — create one above.</div>';
+      el.innerHTML = '<div class="profiles-empty">No saved profiles yet — create one from Generate.</div>';
       return;
     }
     profs.forEach(profile => {
