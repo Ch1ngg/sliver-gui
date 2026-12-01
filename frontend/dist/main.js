@@ -2554,9 +2554,9 @@ function geoIPErrorText(err) {
   return String(message).trim().replace(/^Error:\s*/, '');
 }
 
+const GEOIP_CANCEL_MESSAGES = new Set(['geoip database selection canceled', '已取消选择 geoip 数据库']);
 function geoIPSelectionCanceled(err) {
-  const text = geoIPErrorText(err).toLowerCase();
-  return text.includes('cancel') || text.includes('取消');
+  return GEOIP_CANCEL_MESSAGES.has(geoIPErrorText(err).toLowerCase());
 }
 
 function geoIPValue(value) {

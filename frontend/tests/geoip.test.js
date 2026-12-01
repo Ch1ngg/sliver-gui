@@ -294,6 +294,25 @@ test('canceling the database picker is not reported as an error', async () => {
   assert.deepEqual(h.toasts, []);
 });
 
+test('environment override errors are displayed instead of mistaken for cancellation', async () => {
+  const overrideError = 'SLIVER_GUI_GEOIP_DB 会覆盖已保存的 GeoIP 数据库，新选择不会生效。请移除该环境变量或将其指向所选文件。';
+  const app = {
+    GeoIPStatus: async () => ({ ...statusReady, source: 'environment' }),
+    LookupIPLocation: async () => ({ found: false }),
+    ChooseGeoIPDatabase: async () => { throw new Error(overrideError); },
+  };
+  const h = createHarness(app);
+  h.run("openGeoIPLookup('203.0.113.9:443')");
+  await tick();
+  const choose = h.document.getElementById('geoip-choose-btn');
+  await choose.click();
+  await tick();
+  const error = h.document.getElementById('geoip-error');
+  assert.equal(error.classList.contains('hidden'), false);
+  assert.equal(error.textContent, overrideError);
+  assert.equal(choose.disabled, false);
+});
+
 test('choosing a database retries the lookup and swaps to change/retry actions', async () => {
   let configured = false;
   let chooseCalls = 0;
