@@ -45,16 +45,21 @@
       <button class="tb-btn" data-view="websites">Websites</button>
       <button class="tb-btn" data-view="generate">Generate</button>
       <button class="tb-btn" data-view="builds">Builds</button>
-      <button class="tb-btn" data-view="profiles">Profiles</button>
-      <button class="tb-btn" data-view="events">Event Log</button>
-      <button class="tb-btn" data-view="loot">Loot</button>
-      <button class="tb-btn" data-view="creds">Creds</button>
-      <button class="tb-btn" data-view="hosts">Hosts</button>
-      <button class="tb-btn" data-view="operators">Operators</button>
-      <button class="tb-btn" data-view="scripts">Scripts</button>
-      <button class="tb-btn" data-view="iocs">IOCs</button>
-      <button class="tb-btn" data-view="report">Report</button>
-      <button class="tb-btn" data-view="c2profiles">C2 Profiles</button>
+      <div class="toolbar-more-wrap">
+        <button id="toolbar-more-btn" class="tb-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="toolbar-more-menu">More <span class="toolbar-more-chevron">▾</span></button>
+      </div>
+    </div>
+    <div id="toolbar-more-menu" class="toolbar-more-menu hidden" role="menu" aria-label="More views">
+      <button class="tb-btn" role="menuitem" data-view="profiles">Profiles</button>
+      <button class="tb-btn" role="menuitem" data-view="events">Event Log</button>
+      <button class="tb-btn" role="menuitem" data-view="loot">Loot</button>
+      <button class="tb-btn" role="menuitem" data-view="creds">Creds</button>
+      <button class="tb-btn" role="menuitem" data-view="hosts">Hosts</button>
+      <button class="tb-btn" role="menuitem" data-view="operators">Operators</button>
+      <button class="tb-btn" role="menuitem" data-view="scripts">Scripts</button>
+      <button class="tb-btn" role="menuitem" data-view="iocs">IOCs</button>
+      <button class="tb-btn" role="menuitem" data-view="report">Report</button>
+      <button class="tb-btn" role="menuitem" data-view="c2profiles">C2 Profiles</button>
     </div>
     <div class="toolbar-right">
       <span id="server-version" class="version-tag"></span>

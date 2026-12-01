@@ -353,7 +353,7 @@ async function refreshAgents() {
 }
 document.getElementById('refresh-all-btn').addEventListener('click', refreshAgents);
 document.getElementById('view-all-agents-btn').addEventListener('click', () => {
-  document.querySelectorAll('.tb-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tb-btn[data-view="sessions"],.tb-btn[data-view="beacons"]').forEach(b => b.classList.remove('active'));
   setAgentFilter('all');
 });
 
@@ -2041,11 +2041,44 @@ async function openInteractiveShell(agentId, obj) {
 function encodeB64(str){ return btoa(unescape(encodeURIComponent(str))); }
 
 // ── Toolbar nav (views in bottom panel for non-agent views) ────────────────
-document.querySelectorAll('.tb-btn').forEach(btn => {
+const TOOLBAR_MORE_VIEWS = new Set(['profiles', 'events', 'loot', 'creds', 'hosts', 'operators', 'scripts', 'iocs', 'report', 'c2profiles']);
+const toolbarMoreBtn = document.getElementById('toolbar-more-btn');
+const toolbarMoreMenu = document.getElementById('toolbar-more-menu');
+let activeToolbarView = '';
+
+function toolbarViewButtons() {
+  return document.querySelectorAll('.tb-btn[data-view]');
+}
+function setToolbarMoreOpen(open) {
+  if (!toolbarMoreBtn || !toolbarMoreMenu) return;
+  if (open) {
+    const rect = toolbarMoreBtn.getBoundingClientRect();
+    const width = 210;
+    toolbarMoreMenu.style.left = `${Math.max(6, Math.min(rect.left, (window.innerWidth || 1024) - width - 6))}px`;
+    toolbarMoreMenu.style.top = `${rect.bottom + 4}px`;
+  }
+  toolbarMoreMenu.classList.toggle('hidden', !open);
+  toolbarMoreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  toolbarMoreBtn.classList.toggle('active', open || TOOLBAR_MORE_VIEWS.has(activeToolbarView));
+}
+toolbarMoreBtn?.addEventListener('click', event => {
+  event.stopPropagation();
+  setToolbarMoreOpen(toolbarMoreMenu.classList.contains('hidden'));
+});
+document.addEventListener('click', event => {
+  if (!toolbarMoreMenu?.classList.contains('hidden') && !event.target.closest('.toolbar-more-wrap')) setToolbarMoreOpen(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !toolbarMoreMenu?.classList.contains('hidden')) setToolbarMoreOpen(false);
+});
+
+document.querySelectorAll('.tb-btn[data-view]').forEach(btn => {
   btn.addEventListener('click', () => {
     const view = btn.dataset.view;
-    document.querySelectorAll('.tb-btn').forEach(b => b.classList.remove('active'));
+    activeToolbarView = view;
+    toolbarViewButtons().forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+    setToolbarMoreOpen(false);
     if (view === 'sessions' || view === 'beacons') { hideModal(); setAgentFilter(view === 'sessions' ? 'session' : 'beacon'); return; }
     if (view === 'listeners') openListenersPanel();
     if (view === 'websites') openWebsitesPanel();
