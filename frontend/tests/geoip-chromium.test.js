@@ -170,6 +170,8 @@ test('Chromium mock renders IP location desktop, narrow, Chinese, private and mi
   assert.match(desktop.text, /Los Angeles/);
   assert.match(desktop.text, /34\.05, -118\.24/);
   assert.match(desktop.text, /America\/Los_Angeles/);
+  assert.match(desktop.text, /Database source/);
+  assert.match(desktop.text, /Saved configuration/);
   assert.equal(desktop.columns, 2);
   assert.deepEqual(desktop.buttons, ['Retry', 'Change database']);
   assert.equal(desktop.fits, true);
@@ -217,6 +219,8 @@ test('Chromium mock renders IP location desktop, narrow, Chinese, private and mi
   assert.match(chinese.text, /坐标/);
   assert.match(chinese.text, /时区/);
   assert.match(chinese.text, /未知/);
+  assert.match(chinese.text, /数据库来源/);
+  assert.match(chinese.text, /已保存配置/);
   assert.deepEqual(chinese.buttons, ['重试', '更改数据库']);
 
   // Private address: classified without a database, no lookup controls when unconfigured.

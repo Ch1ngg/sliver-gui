@@ -158,14 +158,17 @@ type unsupportedGeoIPDatabaseError struct {
 }
 
 func (e *unsupportedGeoIPDatabaseError) Error() string {
-	return fmt.Sprintf("database type %q is not a City or Country database", e.databaseType)
+	return fmt.Sprintf("database type %q is not a City, Country, or Enterprise database", e.databaseType)
 }
 
-// geoIPDatabaseTypeSupported accepts the City and Country families this screen
-// decodes (GeoLite2/GeoIP2 City, GeoLite2/GeoIP2 Country, DB-IP City/Country).
+// geoIPDatabaseTypeSupported accepts the City, Country, and Enterprise families
+// this screen decodes (GeoLite2/GeoIP2 City, GeoLite2/GeoIP2 Country,
+// GeoIP2-Enterprise, DB-IP City/Country).
 func geoIPDatabaseTypeSupported(databaseType string) bool {
 	kind := strings.ToLower(strings.TrimSpace(databaseType))
-	return strings.Contains(kind, "city") || strings.Contains(kind, "country")
+	return strings.Contains(kind, "city") ||
+		strings.Contains(kind, "country") ||
+		strings.Contains(kind, "enterprise")
 }
 
 // inspectGeoIPDatabase opens the database just far enough to validate it and
@@ -199,8 +202,8 @@ func (a *App) geoIPDatabaseError(path string, err error) string {
 			description = a.uiText("an unknown type", "未知类型")
 		}
 		return a.uiText(
-			fmt.Sprintf("GeoIP database %s has type %s, which is not a City or Country database. Choose GeoLite2 City/Country or DB-IP City Lite.", path, description),
-			fmt.Sprintf("GeoIP 数据库 %s 的类型为 %s，不是 City 或 Country 数据库。请选择 GeoLite2 City/Country 或 DB-IP City Lite。", path, description),
+			fmt.Sprintf("GeoIP database %s has type %s, which is not a City, Country, or Enterprise database. Choose GeoLite2 City/Country, GeoIP2-Enterprise, or DB-IP City Lite.", path, description),
+			fmt.Sprintf("GeoIP 数据库 %s 的类型为 %s，不是 City、Country 或 Enterprise 数据库。请选择 GeoLite2 City/Country、GeoIP2-Enterprise 或 DB-IP City Lite。", path, description),
 		)
 	}
 	return a.uiText(
@@ -251,6 +254,12 @@ func (a *App) GeoIPStatus() GeoIPStatus {
 // ChooseGeoIPDatabase opens a native picker, validates the chosen .mmdb, and
 // persists it under ~/.sliver-gui/geoip.json.
 func (a *App) ChooseGeoIPDatabase() (GeoIPStatus, error) {
+	if strings.TrimSpace(os.Getenv(geoIPEnvVar)) != "" {
+		return GeoIPStatus{}, errors.New(a.uiText(
+			"SLIVER_GUI_GEOIP_DB overrides the saved GeoIP database, so a new selection would not take effect. Unset it or point it at the chosen file.",
+			"SLIVER_GUI_GEOIP_DB 会覆盖已保存的 GeoIP 数据库，新选择不会生效。请取消该环境变量或将其指向所选文件。",
+		))
+	}
 	openDialog := a.safeOpenFileDialog
 	if a.openFileDialog != nil {
 		openDialog = a.openFileDialog
@@ -283,7 +292,13 @@ func (a *App) ChooseGeoIPDatabase() (GeoIPStatus, error) {
 // Private, loopback, link-local, multicast, and unspecified addresses are
 // classified without opening the database.
 func (a *App) LookupIPLocation(rawIP string) (GeoIPLocation, error) {
-	ip := net.ParseIP(strings.TrimSpace(rawIP))
+	host := strings.TrimSpace(rawIP)
+	// Sliver stores scoped IPv6 remote addresses verbatim (fe80::1%eth0).
+	// net.ParseIP rejects zones, so drop the scope before parsing.
+	if zone := strings.LastIndexByte(host, '%'); zone >= 0 {
+		host = host[:zone]
+	}
+	ip := net.ParseIP(host)
 	if ip == nil {
 		return GeoIPLocation{}, errors.New(a.uiText(
 			fmt.Sprintf("invalid IP address %q", rawIP),
@@ -307,13 +322,8 @@ func (a *App) LookupIPLocation(rawIP string) (GeoIPLocation, error) {
 			"尚未配置 GeoIP 数据库。请选择 GeoLite2 City 或 DB-IP City Lite 的 .mmdb 文件后再查询公网 IP 地址。",
 		))
 	}
-	if !status.Available {
-		return GeoIPLocation{}, errors.New(a.uiText(
-			"GeoIP database is not available. Choose a GeoLite2 City or DB-IP City Lite .mmdb file.",
-			"GeoIP 数据库不可用。请选择 GeoLite2 City 或 DB-IP City Lite 的 .mmdb 文件。",
-		))
-	}
-
+	// A configured status without an error is always Available; GeoIPStatus
+	// populates Error for every open/metadata failure.
 	reader, err := maxminddb.Open(status.Path)
 	if err != nil {
 		return GeoIPLocation{}, errors.New(a.geoIPDatabaseError(status.Path, err))

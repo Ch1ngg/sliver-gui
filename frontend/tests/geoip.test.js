@@ -135,6 +135,9 @@ test('remote addresses keep the exact IP for IPv4, IPv6, host:port and proxied H
   assert.equal(h.run("ipFromRemoteAddress('tcp(10.0.0.4:5678)->203.0.113.7')"), '203.0.113.7');
   assert.equal(h.run("ipFromRemoteAddress('tcp([2001:db8::1]:443)->[2001:db8::2]:8443')"), '2001:db8::2');
   assert.equal(h.run("ipFromRemoteAddress('tcp(10.0.0.4:5678)->2001:db8::2')"), '2001:db8::2');
+  assert.equal(h.run("ipFromRemoteAddress('[fe80::1%eth0]:443')"), 'fe80::1%eth0', 'zoned IPv6 keeps its zone for the backend');
+  assert.equal(h.run("ipFromRemoteAddress('fe80::1%eth0')"), 'fe80::1%eth0');
+  assert.equal(h.run("ipFromRemoteAddress('tcp(10.0.0.4:5678)->[fe80::1%eth0]:443')"), 'fe80::1%eth0');
   assert.equal(h.run("ipFromRemoteAddress('')"), '');
   assert.equal(h.run("ipFromRemoteAddress('   ')"), '');
   assert.equal(h.run("ipFromRemoteAddress('n/a')"), 'n/a');
@@ -143,6 +146,13 @@ test('remote addresses keep the exact IP for IPv4, IPv6, host:port and proxied H
   assert.equal(h.run("isGeoIPAddress('203.0.113.7')"), true);
   assert.equal(h.run("isGeoIPAddress('2001:db8::1')"), true);
   assert.equal(h.run("isGeoIPAddress('::ffff:192.0.2.1')"), true);
+  assert.equal(h.run("isGeoIPAddress('fe80::1%eth0')"), true, 'scoped link-local IPv6 is a valid lookup target');
+  assert.equal(h.run("isGeoIPAddress('::1%lo0')"), true);
+  assert.equal(h.run("isGeoIPAddress('fe80::1%')"), false, 'empty zone is rejected');
+  assert.equal(h.run("isGeoIPAddress('fe80::1%eth 0')"), false, 'zone must not contain spaces');
+  assert.equal(h.run("isGeoIPAddress('fe80::1%eth0%1')"), false, 'only one zone suffix is allowed');
+  assert.equal(h.run("isGeoIPAddress('192.0.2.1%eth0')"), false, 'IPv4 has no zone');
+  assert.equal(h.run("isGeoIPAddress('fe80::1%eth0:443')"), false, 'unbracketed zone-with-port is invalid');
 });
 
 test('public lookup renders country, codes, coordinates and timezone with escaped values', async () => {
@@ -174,6 +184,23 @@ test('public lookup renders country, codes, coordinates and timezone with escape
   assert.ok(h.document.getElementById('geoip-retry-btn'), 'configured database offers Retry');
   assert.match(html, /GeoLite2-City/);
   assert.match(html, /2026-11-01T00:00:00Z/);
+  assert.match(html, /Database source/);
+  assert.match(html, /Saved configuration/);
+});
+
+test('environment-pinned database source is labeled in the modal', async () => {
+  const app = {
+    GeoIPStatus: async () => ({ ...statusReady, source: 'environment', path: '/env/GeoLite2-City.mmdb' }),
+    LookupIPLocation: async ip => location({ ip }),
+  };
+  const h = createHarness(app);
+  h.run("openGeoIPLookup('203.0.113.9:443')");
+  await tick();
+  const html = h.content().innerHTML;
+  assert.match(html, /Database source/);
+  assert.match(html, /Environment override/);
+  assert.match(html, /\/env\/GeoLite2-City\.mmdb/);
+  assert.ok(!html.includes('Saved configuration'), 'environment source must not be rendered as saved config');
 });
 
 test('private addresses are classified without requiring a database', async () => {
@@ -237,14 +264,14 @@ test('DNS n/a remote addresses have no lookup entry and toast invalid on direct 
 
 test('broken database surfaces the backend diagnosis with both actions', async () => {
   const app = {
-    GeoIPStatus: async () => ({ configured: true, available: false, source: 'saved', path: '/db/asn.mmdb', error: 'GeoIP database /db/asn.mmdb has type "GeoLite2-ASN", which is not a City or Country database.' }),
+    GeoIPStatus: async () => ({ configured: true, available: false, source: 'saved', path: '/db/asn.mmdb', error: 'GeoIP database /db/asn.mmdb has type "GeoLite2-ASN", which is not a City, Country, or Enterprise database.' }),
     LookupIPLocation: async () => { throw new Error('unused'); },
   };
   const h = createHarness(app);
   h.run("openGeoIPLookup('203.0.113.9:443')");
   await tick();
   const html = h.content().innerHTML;
-  assert.match(html, /not a City or Country database/);
+  assert.match(html, /not a City, Country, or Enterprise database/);
   assert.match(html, /GeoLite2 City or DB-IP City Lite/);
   assert.equal(h.document.getElementById('geoip-choose-btn').textContent, 'Choose database');
   assert.equal(h.document.getElementById('geoip-retry-btn').textContent, 'Retry');
@@ -361,6 +388,7 @@ test('table lookup button keeps the exact IP and preserves row double-click', as
       { kind: 'session', obj: { ...rowObj, id: 'a2', remoteAddress: '' } },
       { kind: 'beacon', obj: { ...rowObj, id: 'a3', remoteAddress: 'tcp(10.0.0.4:5678)->203.0.113.7' } },
       { kind: 'session', obj: { ...rowObj, id: 'a4', remoteAddress: 'n/a', transport: 'dns' } },
+      { kind: 'session', obj: { ...rowObj, id: 'a5', remoteAddress: '[fe80::1%eth0]:443' } },
     ],
     userCell: () => '<td></td>',
     isPrivileged: () => false,
@@ -381,6 +409,8 @@ test('table lookup button keeps the exact IP and preserves row double-click', as
   assert.ok(body.children[2].innerHTML.includes('203.0.113.7'), 'proxied HTTP beacons display the forwarded IP');
   assert.equal(body.children[3].querySelector('.geoip-lookup-btn'), null, 'DNS n/a has no lookup entry');
   assert.ok(body.children[3].innerHTML.includes('n/a'));
+  assert.ok(body.children[4].innerHTML.includes('geoip-lookup-btn'), 'zoned link-local IPv6 has a lookup entry');
+  assert.ok(body.children[4].innerHTML.includes('fe80::1%eth0'), 'the table keeps the scoped address intact');
 
   let stopped = false;
   body.children[0].querySelector('.geoip-lookup-btn').listeners.click({ stopPropagation: () => { stopped = true; } });
@@ -393,6 +423,10 @@ test('table lookup button keeps the exact IP and preserves row double-click', as
   body.children[2].querySelector('.geoip-lookup-btn').listeners.click({ stopPropagation: () => { stopped = true; } });
   await tick();
   assert.match(panels[1].markup, /203\.0\.113\.7/);
+
+  body.children[4].querySelector('.geoip-lookup-btn').listeners.click({ stopPropagation: () => { stopped = true; } });
+  await tick();
+  assert.match(panels[2].markup, /fe80::1%eth0/, 'the zoned address reaches the backend unchanged');
 
   let dblStopped = false;
   body.children[0].querySelector('.geoip-lookup-btn').listeners.dblclick({ stopPropagation: () => { dblStopped = true; } });
@@ -410,4 +444,7 @@ test('context menu item and Chinese strings are wired for IP location', () => {
   assert.match(i18n, /'Private address': '私有地址'/);
   assert.match(i18n, /'Choose database': '选择数据库'/);
   assert.match(i18n, /'Coordinates': '坐标'/);
+  assert.match(i18n, /'Database source': '数据库来源'/);
+  assert.match(i18n, /'Environment override': '环境变量覆盖'/);
+  assert.match(i18n, /'Saved configuration': '已保存配置'/);
 });

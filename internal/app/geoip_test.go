@@ -172,6 +172,8 @@ func TestLookupIPLocationClassifiesSpecialRangesWithoutDatabase(t *testing.T) {
 		{"::1", geoIPKindLoopback},
 		{"169.254.10.20", geoIPKindLinkLocal},
 		{"fe80::1", geoIPKindLinkLocal},
+		{"fe80::1%eth0", geoIPKindLinkLocal},
+		{"fe80::1%en0", geoIPKindLinkLocal},
 		{"224.0.0.251", geoIPKindMulticast},
 		{"ff02::1", geoIPKindMulticast},
 		{"0.0.0.0", geoIPKindUnspecified},
@@ -189,6 +191,9 @@ func TestLookupIPLocationClassifiesSpecialRangesWithoutDatabase(t *testing.T) {
 			}
 			if location.Found || location.Country != "" || location.City != "" {
 				t.Fatalf("special-range location = %+v, want only ip/kind", location)
+			}
+			if strings.Contains(location.IP, "%") {
+				t.Fatalf("location IP = %q, want the IPv6 zone stripped", location.IP)
 			}
 		})
 	}
@@ -257,6 +262,35 @@ func TestChooseGeoIPDatabaseRejectsInvalidSelection(t *testing.T) {
 	}
 }
 
+func TestChooseGeoIPDatabaseRejectsEnvironmentOverride(t *testing.T) {
+	app := geoIPTestApp(t)
+	t.Setenv(geoIPEnvVar, filepath.Join(t.TempDir(), "env.mmdb"))
+	openedDialog := false
+	app.openFileDialog = func(wailsruntime.OpenDialogOptions) (string, error) {
+		openedDialog = true
+		return "", nil
+	}
+
+	_, err := app.ChooseGeoIPDatabase()
+	if err == nil || !strings.Contains(err.Error(), "SLIVER_GUI_GEOIP_DB") || !strings.Contains(err.Error(), "would not take effect") {
+		t.Fatalf("ChooseGeoIPDatabase() error = %v, want environment override guidance", err)
+	}
+	if openedDialog {
+		t.Fatal("ChooseGeoIPDatabase() opened a picker while the environment variable overrides it")
+	}
+	if _, err := os.Stat(geoIPConfigPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("environment override wrote geoip.json (stat err = %v)", err)
+	}
+
+	if err := app.SetLanguage("zh-CN"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = app.ChooseGeoIPDatabase()
+	if err == nil || !strings.Contains(err.Error(), "SLIVER_GUI_GEOIP_DB") || !strings.Contains(err.Error(), "新选择不会生效") {
+		t.Fatalf("localized ChooseGeoIPDatabase() error = %v, want Chinese override guidance", err)
+	}
+}
+
 func TestChooseGeoIPDatabaseCancel(t *testing.T) {
 	app := geoIPTestApp(t)
 	app.openFileDialog = func(wailsruntime.OpenDialogOptions) (string, error) {
@@ -317,6 +351,8 @@ func TestGeoIPDatabaseTypeSupported(t *testing.T) {
 		"GeoIP2-City",
 		"GeoLite2-Country",
 		"GeoIP2-Country",
+		"GeoIP2-Enterprise",
+		"GeoIP-Enterprise-Redacted-US",
 		"DBIP-City-Lite",
 		"dbip-country-lite",
 	}
@@ -343,15 +379,15 @@ func TestGeoIPDatabaseErrorExplainsUnsupportedType(t *testing.T) {
 	app := &App{}
 	path := writeGeoIPFile(t, "asn.mmdb", "readable placeholder")
 	message := app.geoIPDatabaseError(path, &unsupportedGeoIPDatabaseError{databaseType: "GeoLite2-ASN"})
-	if !strings.Contains(message, "GeoLite2-ASN") || !strings.Contains(message, "City or Country") {
-		t.Fatalf("unsupported database message = %q, want type and City/Country guidance", message)
+	if !strings.Contains(message, "GeoLite2-ASN") || !strings.Contains(message, "City, Country, or Enterprise") {
+		t.Fatalf("unsupported database message = %q, want type and City/Country/Enterprise guidance", message)
 	}
 
 	if err := app.SetLanguage("zh-CN"); err != nil {
 		t.Fatal(err)
 	}
 	message = app.geoIPDatabaseError(path, &unsupportedGeoIPDatabaseError{databaseType: "GeoLite2-ASN"})
-	if !strings.Contains(message, "GeoLite2-ASN") || !strings.Contains(message, "City 或 Country") {
+	if !strings.Contains(message, "GeoLite2-ASN") || !strings.Contains(message, "City、Country 或 Enterprise") {
 		t.Fatalf("localized unsupported database message = %q, want type and Chinese guidance", message)
 	}
 }

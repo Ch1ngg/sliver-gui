@@ -2522,9 +2522,18 @@ const GEOIP_IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-
 // so the lookup entry point is only offered for addresses the backend can parse.
 function isGeoIPAddress(value) {
   if (!value) return false;
-  if (GEOIP_IPV4.test(value)) return true;
-  if (!value.includes(':')) return false;
-  let text = value;
+  let address = value;
+  const zoneAt = address.lastIndexOf('%');
+  if (zoneAt >= 0) {
+    // RFC 4007 scoped IPv6 (fe80::1%eth0): accept only a legal non-empty zone
+    // suffix. Zones are meaningless for IPv4, so never allow one there.
+    if (!/^[A-Za-z0-9._~-]+$/.test(address.slice(zoneAt + 1))) return false;
+    address = address.slice(0, zoneAt);
+    if (!address.includes(':')) return false;
+  }
+  if (GEOIP_IPV4.test(address)) return true;
+  if (!address.includes(':')) return false;
+  let text = address;
   const lastColon = text.lastIndexOf(':');
   if (text.slice(lastColon + 1).includes('.')) {
     if (!GEOIP_IPV4.test(text.slice(lastColon + 1))) return false;
@@ -2575,9 +2584,16 @@ function geoIPHead(ip, kind) {
   return `<div class="geoip-head"><span class="geoip-ip">${esc(ip)}</span>${badge}</div>`;
 }
 
+const GEOIP_SOURCE_LABELS = {
+  environment: 'Environment override',
+  saved: 'Saved configuration',
+};
+
 function geoIPDatabaseMarkup(status) {
   if (!status || !status.configured) return '';
   let rows = '';
+  const source = GEOIP_SOURCE_LABELS[status.source];
+  if (source) rows += geoIPRow('Database source', source);
   if (status.available) {
     rows += geoIPRow('Database type', geoIPValue(status.databaseType));
     rows += geoIPRow('Build time', geoIPValue(status.buildTime), true);
