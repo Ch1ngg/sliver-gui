@@ -2118,7 +2118,7 @@ document.querySelectorAll('.tb-btn[data-view]').forEach(btn => {
 function openViewPanel(id, title, content) {
   document.getElementById('modal-title').textContent = title;
   const body = document.getElementById('modal-body');
-  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'builds-modal-body', 'scripts-modal-body', 'file-reader-body', 'geoip-modal-body');
+  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'builds-modal-body', 'scripts-modal-body', 'file-reader-body', 'geoip-modal-body', 'profiles-modal-body');
   const modal = document.querySelector('.modal');
   modal.classList.toggle('lis-modal', id === '_listeners');
   modal.classList.toggle('web-modal', id === '_websites');
@@ -2126,6 +2126,8 @@ function openViewPanel(id, title, content) {
   modal.classList.toggle('scripts-modal', id === 'scripts');
   modal.classList.toggle('file-reader-modal', id === '_file_reader');
   modal.classList.toggle('geoip-modal', id === '_geoip');
+  modal.classList.toggle('profiles-modal', id === '_profiles');
+  body.classList.toggle('profiles-modal-body', id === '_profiles');
   body.classList.toggle('geoip-modal-body', id === '_geoip');
   body.innerHTML = content;
   document.getElementById('modal-overlay').classList.remove('hidden');
@@ -3283,35 +3285,40 @@ async function buildRegen(name) {
 }
 
 function profilesContent() {
-  return `<div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:10px">
-      <button class="btn small" onclick="pinProfiles()">📌 Pin to console</button>
-    </div>
-    <div class="panel" style="margin-bottom:12px">
-      <h3>New Profile</h3>
+  return `<div class="gen-page profiles-page">
+    <div class="gen-content"><div class="gen-stack">
+      <div class="gen-heading">
+        <div><div class="gen-eyebrow">Reusable configurations</div><h1>Profiles</h1><p>Save a complete implant configuration for repeatable builds, staging and deployment.</p></div>
+        <button class="btn small" type="button" onclick="pinProfiles()">📌 Pin to console</button>
+      </div>
       <form id="prof-form">
-        <div class="gen-row">
-          <div class="gen-field"><label>Name</label><input name="name" placeholder="win-mtls" required/></div>
-          <div class="gen-field"><label>Format</label><select name="format"><option value="exe">Executable</option><option value="shared">Shared Lib</option><option value="archive">Go archive</option><option value="service">Service</option><option value="shellcode">Shellcode</option></select></div>
-        </div>
-        <div class="gen-row">
-          <div class="gen-field"><label>OS</label><select name="goos"><option value="windows">Windows</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></div>
-          <div class="gen-field"><label>Arch</label><select name="goarch"><option value="amd64">amd64</option><option value="386">386</option><option value="arm64">arm64</option></select></div>
-        </div>
-        <div class="gen-row"><div class="gen-field" style="flex:2"><label>Exported symbols</label><input name="exports" placeholder="SymbolOne, SymbolTwo"/></div></div>
-        <div class="gen-row"><div class="gen-field" style="flex:2"><label>C2 URL</label><input name="c2Url" placeholder="mtls://ip:port" required/></div></div>
-        <div class="gen-row">
-          <label class="check-label"><input type="checkbox" name="debug"/> Debug</label>
-          <label class="check-label"><input type="checkbox" name="beacon" id="prof-beacon"/> Beacon mode</label>
-        </div>
-        <div class="gen-row" id="prof-beacon-opts" style="display:none">
-          <div class="gen-field"><label>Interval (s)</label><input name="interval" type="number" value="60"/></div>
-          <div class="gen-field"><label>Jitter (s)</label><input name="jitter" type="number" value="30"/></div>
-        </div>
-        <div class="gen-row"><button type="submit" class="btn accent" style="margin-left:auto">Save Profile</button></div>
-        <div id="prof-msg" class="status-msg"></div>
+        <section class="gen-card" aria-labelledby="prof-new-title">
+          <div class="gen-card-head"><span class="gen-section-icon">◇</span><div><h2 id="prof-new-title">New Profile</h2><p>Profiles are stored on the teamserver and can be reused by Generate and TCP Stage.</p></div></div>
+          <div class="gen-grid">
+            <div class="gen-field"><label for="prof-name">Name</label><input id="prof-name" name="name" placeholder="win-mtls" required/></div>
+            <div class="gen-field"><label for="prof-format">Format</label><select id="prof-format" name="format"><option value="exe">Executable</option><option value="shared">Shared Lib</option><option value="archive">Go archive</option><option value="service">Service</option><option value="shellcode">Shellcode</option></select></div>
+            <div class="gen-field"><label for="prof-goos">OS</label><select id="prof-goos" name="goos"><option value="windows">Windows</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></div>
+            <div class="gen-field"><label for="prof-goarch">Arch</label><select id="prof-goarch" name="goarch"><option value="amd64">amd64</option><option value="386">386</option><option value="arm64">arm64</option></select></div>
+            <div class="gen-field profiles-span-2"><label for="prof-c2">C2 URL</label><input id="prof-c2" name="c2Url" placeholder="mtls://ip:port or https://host" required/></div>
+            <div class="gen-field profiles-span-2"><label for="prof-exports">Exported symbols</label><input name="exports" placeholder="SymbolOne, SymbolTwo" id="prof-exports"/><small>Comma-separated; shared libraries and archives only.</small></div>
+          </div>
+          <div class="gen-toggle-grid">
+            <label class="gen-toggle"><span><strong>Debug build</strong><small>Retain diagnostic information and verbose logging.</small></span><input type="checkbox" name="debug"/></label>
+            <label class="gen-toggle"><span><strong>Beacon mode</strong><small>Use asynchronous check-ins instead of an interactive session.</small></span><input type="checkbox" name="beacon" id="prof-beacon"/></label>
+          </div>
+          <div class="gen-grid" id="prof-beacon-options" hidden>
+            <div class="gen-field"><label for="prof-interval">Interval (s)</label><input id="prof-interval" name="interval" type="number" min="1" value="60"/></div>
+            <div class="gen-field"><label for="prof-jitter">Jitter (s)</label><input id="prof-jitter" name="jitter" type="number" min="0" value="30"/></div>
+          </div>
+          <div class="profiles-submit-row"><div id="prof-msg" class="prof-msg" role="status" aria-live="polite"></div><button id="prof-save" type="submit" class="btn accent">Save Profile</button></div>
+        </section>
       </form>
-    </div>
-    <div style="overflow:auto;flex:1" data-profiles-list><div style="padding:10px;color:var(--muted)">Loading...</div></div>`;
+      <section class="gen-card" aria-labelledby="prof-saved-title">
+        <div class="gen-card-head"><span class="gen-section-icon">▤</span><div><h2 id="prof-saved-title">Saved profiles</h2><p>Generate from a profile or remove configurations that are no longer needed.</p></div></div>
+        <div class="profiles-list" data-profiles-list><div class="profiles-empty">Loading profiles…</div></div>
+      </section>
+    </div></div>
+  </div>`;
 }
 function openProfilesPanel() {
   openViewPanel('_profiles', 'Profiles', profilesContent());
@@ -3320,17 +3327,27 @@ function openProfilesPanel() {
 }
 function wireProfileForm() {
   const f = document.getElementById('prof-form'); if (!f) return;
-  document.getElementById('prof-beacon')?.addEventListener('change', function() {
-    document.getElementById('prof-beacon-opts').style.display = this.checked ? 'flex' : 'none';
-  });
+  const beacon = document.getElementById('prof-beacon');
+  const beaconOptions = document.getElementById('prof-beacon-options');
+  const syncBeaconOptions = () => { if (beaconOptions) beaconOptions.hidden = !(beacon && beacon.checked); };
+  beacon?.addEventListener('change', syncBeaconOptions);
+  syncBeaconOptions();
   f.addEventListener('submit', async e => {
     e.preventDefault();
     const req = { name:f.name.value, goos:f.goos.value, goarch:f.goarch.value, format:f.format.value, c2Url:f.c2Url.value, exports:f.exports.value, debug:f.debug.checked, beacon:f.beacon.checked, interval:parseInt(f.interval?.value)||60, jitter:parseInt(f.jitter?.value)||0 };
     const msg = document.getElementById('prof-msg');
-    msg.textContent = 'Saving...'; msg.className = 'status-msg';
+    const save = document.getElementById('prof-save');
+    msg.textContent = 'Saving...'; msg.className = 'prof-msg';
+    if (save) { save.disabled = true; save.textContent = 'Saving…'; }
     const r = await App().SaveImplantProfile(req).catch(e => String(e));
-    if (r) { msg.textContent = String(r); msg.className = 'status-msg err'; }
-    else { msg.textContent = 'Profile saved'; msg.className = 'status-msg ok'; f.reset(); refreshProfilesList(); }
+    if (save) { save.disabled = false; save.textContent = 'Save Profile'; }
+    if (r) { msg.textContent = String(r); msg.className = 'prof-msg err'; }
+    else {
+      msg.textContent = 'Profile saved'; msg.className = 'prof-msg ok';
+      f.reset();
+      syncBeaconOptions();
+      refreshProfilesList();
+    }
   });
 }
 async function refreshProfilesList() {
@@ -3340,13 +3357,14 @@ async function refreshProfilesList() {
   targets.forEach(el => {
     el.innerHTML = '';
     if (!profs?.length) {
-      el.innerHTML = '<div style="padding:10px;color:var(--muted)">No saved profiles yet — create one above.</div>';
+      el.innerHTML = '<div class="profiles-empty">No saved profiles yet — create one above.</div>';
       return;
     }
     profs.forEach(profile => {
       const row = document.createElement('div');
-      row.style.cssText = 'padding:5px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)';
-      row.innerHTML = `<span style="flex:1" data-no-i18n>${esc(profile.name)}</span><span style="color:var(--muted)" data-no-i18n>${esc(profile.goos)}/${esc(profile.goarch)}</span><span style="color:var(--muted)" data-no-i18n>${esc(profile.format)}</span><span style="color:var(--muted);font-family:var(--mono)" data-no-i18n>${esc(profile.c2Url||'')}</span>`;
+      row.className = 'profile-row';
+      row.innerHTML = `<div class="profile-main"><strong data-no-i18n>${esc(profile.name)}</strong><small data-no-i18n>${esc(profile.goos)}/${esc(profile.goarch)} · ${esc(profile.format)}</small></div><span class="profile-mode" data-no-i18n>${profile.beacon ? 'BEACON' : 'SESSION'}</span><code class="profile-c2" data-no-i18n>${esc(profile.c2Url||'—')}</code>`;
+      const actions = document.createElement('div'); actions.className = 'profile-actions';
       const generate = document.createElement('button');
       generate.className = 'btn small';
       generate.textContent = 'Generate';
@@ -3358,7 +3376,8 @@ async function refreshProfilesList() {
         await App().DeleteImplantProfile(profile.name);
         refreshProfilesList();
       });
-      row.append(generate, remove);
+      actions.append(generate, remove);
+      row.appendChild(actions);
       el.appendChild(row);
     });
   });

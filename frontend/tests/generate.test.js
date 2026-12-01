@@ -243,7 +243,7 @@ test('complete profile prefill preserves all request options and legacy defaults
 test('legacy Profiles form submits exports for shared and archive output', () => {
   const main = fs.readFileSync(path.resolve(__dirname, '../dist/main.js'), 'utf8');
   assert.match(main, /<option value="archive">Go archive<\/option>/);
-  assert.match(main, /<input name="exports" placeholder="SymbolOne, SymbolTwo"\/>/);
+  assert.match(main, /name="exports"[^>]*placeholder="SymbolOne, SymbolTwo"/);
   assert.match(main, /exports:f\.exports\.value/);
 });
 

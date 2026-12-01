@@ -645,6 +645,35 @@ input::placeholder{color:var(--muted);}
 .file-reader-content{flex:1;min-height:0;overflow:auto;margin:0;padding:18px;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;}
 @media(max-width:600px){.file-reader-toolbar{flex-wrap:wrap;}.file-reader-path{flex-basis:100%;white-space:normal;overflow-wrap:anywhere;direction:ltr;}}
 
+/* Profiles workbench */
+.modal.profiles-modal{width:1040px;max-width:96vw;height:88vh;}
+.modal-body.profiles-modal-body{overflow:hidden;padding:0;display:flex;flex-direction:column;}
+.profiles-page{height:100%;min-height:0;}
+.profiles-page [hidden]{display:none!important;}
+.profiles-page .gen-content{padding:20px 22px 18px;}
+.profiles-span-2{grid-column:1/-1;}
+.profiles-submit-row{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding-top:13px;border-top:1px solid var(--border);}
+.prof-msg{flex:1;min-width:0;color:var(--muted);font-size:11px;overflow-wrap:anywhere;}
+.prof-msg.ok{color:var(--ok);}
+.prof-msg.err{color:var(--accent);}
+.profiles-list{display:flex;flex-direction:column;min-width:0;}
+.profiles-empty{padding:18px 4px;text-align:center;color:var(--muted);font-size:11.5px;}
+.profile-row{display:grid;grid-template-columns:minmax(0,1.2fr) 78px minmax(120px,.8fr) auto;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid rgba(42,46,59,.65);min-width:0;}
+.profile-row:last-child{border-bottom:0;}
+.profile-main{display:flex;flex-direction:column;gap:3px;min-width:0;}
+.profile-main strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.profile-main small{color:var(--muted);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.profile-mode{font:700 9px var(--mono);letter-spacing:.55px;color:var(--cyan);}
+.profile-c2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-dim);font-size:10.5px;}
+.profile-actions{display:flex;gap:6px;justify-content:flex-end;}
+@media(max-width:760px){
+  .profiles-page .gen-content{padding:16px 14px;}
+  .profile-row{grid-template-columns:minmax(0,1fr) auto;}
+  .profile-mode{display:none;}
+  .profile-c2{grid-column:1/-1;grid-row:2;}
+  .profile-actions{grid-column:2;grid-row:1;}
+}
+
 /* ── Console-Pinned Script Manager ───────────────────────────────────────── */
 .console-script-bar {
   background: var(--panel-elev, #161b22);
