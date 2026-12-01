@@ -65,7 +65,7 @@
   function pageMarkup() {
     return `<section id="builds-page" class="bld-page" aria-labelledby="bld-heading" aria-busy="false">
       <div class="bld-content">
-        <header class="bld-heading"><div><div class="bld-eyebrow">Implant delivery</div><h1 id="bld-heading">Builds &amp; HTTP staging</h1><p>Download saved builds and choose which first stages active HTTP(S) listeners may serve.</p></div><button class="btn" type="button" data-bld-action="refresh">Refresh</button></header>
+        <header class="bld-heading"><div><div class="bld-eyebrow">Implant delivery</div><h1 id="bld-heading">Builds &amp; HTTP staging</h1><p>Download saved builds and choose which first stages active HTTP(S) listeners may serve.</p></div><button class="btn" type="button" data-bld-action="refresh" data-bld-refresh-label="full">Refresh</button></header>
         <div id="bld-feedback" class="bld-feedback" role="alert" hidden></div>
         <section class="bld-card" aria-labelledby="bld-allowlist-title">
           <header class="bld-card-head"><div><h2 id="bld-allowlist-title">Staging allowlist</h2><p>Checkbox edits are a draft. Nothing changes on the server until you apply the set.</p></div><span id="bld-dirty" class="bld-dirty" hidden>Unapplied changes</span></header>
@@ -127,7 +127,7 @@
     apply.textContent = session.applying ? 'Applying…' : 'Apply staging set';
     session.page.querySelectorAll('[data-bld-action="refresh"]').forEach(button => {
       button.disabled = busy;
-      button.textContent = loading(session) ? 'Refreshing…' : 'Refresh';
+      if (button.dataset.bldRefreshLabel === 'full') button.textContent = loading(session) ? 'Refreshing…' : 'Refresh';
     });
     session.page.querySelectorAll('[data-bld-stage-name], [data-bld-action="download"], [data-bld-action="delete"], [data-bld-action="copy-url"], [data-bld-action="copy-resource-id"], [data-bld-action="copy-curl"]').forEach(control => { control.disabled = busy; });
     session.page.setAttribute('aria-busy', busy || loading(session) ? 'true' : 'false');
@@ -135,10 +135,12 @@
   }
   function stageState(session, build) {
     if (!build.staged) return { label: 'Not staged', className: 'off' };
-    if (session.loadingStaging && !session.loadedStaging) return { label: 'Checking…', className: 'pending' };
+    if (session.stagingError) return { label: 'Staging unavailable', className: 'warning' };
+    if (session.loadingStaging || !session.loadedStaging) return { label: 'Checking…', className: 'pending' };
     const card = session.staging.find(item => item.name === build.name);
-    if (card && card.error) return { label: 'ResourceID error', className: 'warning' };
-    if (card && card.urls.length) return { label: 'URL ready', className: 'ready' };
+    if (!card) return { label: 'Staging unavailable', className: 'warning' };
+    if (card.error) return { label: 'ResourceID error', className: 'warning' };
+    if (card.urls.length) return { label: 'URL ready', className: 'ready' };
     return { label: 'Listener required', className: 'warning' };
   }
   function buildRows(session) {
@@ -171,9 +173,10 @@
     return session.staging.map(card => {
       const build = session.builds.find(item => item.name === card.name) || { name: card.name };
       const resource = card.resourceId ? String(card.resourceId) : 'Unavailable';
+      const formatLabel = build.format ? `<span class="bld-format" data-no-i18n>${escapeHTML(build.format)}</span>` : '<span class="bld-format">First stage</span>';
       const urls = card.urls.map((url, index) => `<div class="bld-url-row"><code data-no-i18n>${escapeHTML(url)}</code><button class="btn small" type="button" data-bld-action="copy-url" data-bld-url="${escapeHTML(url)}"${session.busy ? ' disabled' : ''}>Copy URL</button>${index === 0 ? `<div class="bld-curl"><span>Download example (not executed)</span><code data-no-i18n>${escapeHTML(curlCommand(url, build))}</code><button class="btn small" type="button" data-bld-action="copy-curl" data-bld-curl="${escapeHTML(curlCommand(url, build))}"${session.busy ? ' disabled' : ''}>Copy curl</button></div>` : ''}</div>`).join('');
       const prerequisite = !card.error && !card.urls.length ? `<div class="bld-listener-warning"><strong>No active HTTP(S) listener.</strong><p>Start an HTTP or HTTPS listener in Listeners, then refresh. No staging URL is available yet.</p><button class="btn small" type="button" data-bld-action="open-listeners">Open Listeners</button></div>` : '';
-      return `<article class="bld-stage-card"><header><div><h3 data-no-i18n>${escapeHTML(card.name)}</h3><p class="bld-resource"><span>ResourceID:</span> <code data-no-i18n>${escapeHTML(resource)}</code>${card.resourceId ? `<button class="btn small bld-resource-copy" type="button" data-bld-action="copy-resource-id" data-bld-resource-id="${escapeHTML(resource)}"${session.busy ? ' disabled' : ''}>Copy ResourceID</button>` : ''}</p></div><span class="bld-format" data-no-i18n>${escapeHTML(build.format || 'first stage')}</span></header>${card.error ? `<div class="bld-card-error" role="alert" data-no-i18n>${escapeHTML(card.error)}</div>` : ''}${prerequisite}${urls ? `<div class="bld-urls">${urls}</div><p class="bld-format-guidance">${guidance(build)}</p>` : ''}</article>`;
+      return `<article class="bld-stage-card"><header><div><h3 data-no-i18n>${escapeHTML(card.name)}</h3><p class="bld-resource"><span>ResourceID:</span> <code data-no-i18n>${escapeHTML(resource)}</code>${card.resourceId ? `<button class="btn small bld-resource-copy" type="button" data-bld-action="copy-resource-id" data-bld-resource-id="${escapeHTML(resource)}"${session.busy ? ' disabled' : ''}>Copy ResourceID</button>` : ''}</p></div>${formatLabel}</header>${card.error ? `<div class="bld-card-error" role="alert">${escapeHTML(card.error)}</div>` : ''}${prerequisite}${urls ? `<div class="bld-urls">${urls}</div><p class="bld-format-guidance">${guidance(build)}</p>` : ''}</article>`;
     }).join('');
   }
   function renderStaging(session) {
@@ -225,8 +228,7 @@
       } finally {
         if (isCurrent(session) && request === session.refreshRequest) {
           session.loadingBuilds = false;
-          renderBuilds(session);
-          updateActions(session);
+          render(session);
         }
       }
     })();
@@ -242,8 +244,7 @@
       } finally {
         if (isCurrent(session) && request === session.refreshRequest) {
           session.loadingStaging = false;
-          renderStaging(session);
-          updateActions(session);
+          render(session);
         }
       }
     })();

@@ -171,8 +171,8 @@ test('classic script order, main delegation, responsive styles, Generate guidanc
   assert.ok(index.indexOf('./builds.js') < index.indexOf('./main.js'));
   const main = fs.readFileSync(path.resolve(__dirname, '../dist/main.js'), 'utf8');
   assert.match(main, /if \(view === 'builds'\) openBuildsPanel\(\)/);
-  assert.match(main, /function openBuildsPanel\(\) \{\s*return window\.BuildsUI\.open\(\);\s*\}/);
   assert.match(main, /modal\.classList\.toggle\('builds-modal', id === '_builds'\)/);
+  assert.match(main, /function openBuildsPanel\(\) \{\s*return window\.BuildsUI\.open\(\);\s*\}/);
   const source = fs.readFileSync(path.resolve(__dirname, '../dist/builds.js'), 'utf8');
   for (const rpc of ['GetBuildHistory', 'ListHTTPStaging', 'SetStagedBuilds', 'RegenerateBuild', 'DeleteBuild']) assert.match(source, new RegExp(`\\.${rpc}\\(`));
   assert.match(source, /Never paste a staging URL into Generate as an implant C2 endpoint/);
@@ -314,6 +314,74 @@ test('empty inventory and independent load failures expose explicit retry states
   assert.match(failed.document.getElementById('bld-build-list').innerHTML, /inventory unavailable/);
   assert.match(failed.document.getElementById('bld-staging-list').innerHTML, /Unable to load HTTP staging/);
   assert.match(failed.document.getElementById('bld-staging-list').innerHTML, /jobs unavailable/);
+});
+
+for (const action of ['refresh', 'apply']) {
+  for (const order of ['builds-first', 'staging-first']) {
+    test(`${action} coordinates ${order} responses into final table, guidance and curl filenames`, async t => {
+      const nextBuilds = deferred(), nextStaging = deferred();
+      const finalBuilds = [build('alpha', true), build('raw', true, 'shellcode')];
+      const finalStaging = [
+        { name: 'alpha', resourceId: 42, urls: ['https://host/stage?id=42'] },
+        { name: 'raw', resourceId: 77, urls: ['https://host/stage?id=77'] },
+      ];
+      let next = false;
+      const staged = new Set(['raw']);
+      const applyCalls = [];
+      const currentBuilds = () => [build('alpha', staged.has('alpha')), build('raw', staged.has('raw'), 'shellcode')];
+      const currentStaging = () => [...staged].map(name => ({ name, resourceId: name === 'alpha' ? 42 : 77, urls: [`https://host/stage?id=${name === 'alpha' ? 42 : 77}`] }));
+      const app = {
+        GetBuildHistory: () => next ? nextBuilds.promise : Promise.resolve(currentBuilds()),
+        ListHTTPStaging: () => next ? nextStaging.promise : Promise.resolve(currentStaging()),
+        SetStagedBuilds: async names => { applyCalls.push(names); staged.clear(); names.forEach(name => staged.add(name)); },
+      };
+      const h = createHarness(t, app);
+      await BuildsUI.open();
+      next = true;
+      if (action === 'apply') {
+        h.change(h.checkbox('alpha'), true);
+        h.click(h.action('apply'));
+      } else h.click(h.action('refresh'));
+      await settle();
+      if (order === 'builds-first') {
+        nextBuilds.resolve(finalBuilds); await settle();
+        nextStaging.resolve(finalStaging);
+      } else {
+        nextStaging.resolve(finalStaging); await settle();
+        nextBuilds.resolve(finalBuilds);
+      }
+      await settle();
+      if (action === 'apply') assert.deepEqual(applyCalls, [['alpha', 'raw']]);
+      const table = h.document.getElementById('bld-build-list').innerHTML;
+      const cards = h.document.getElementById('bld-staging-list').innerHTML;
+      assert.doesNotMatch(table, /Checking…/);
+      assert.equal((table.match(/URL ready/g) || []).length, 2);
+      assert.match(cards, /data-no-i18n>executable<\/span>/);
+      assert.match(cards, /data-no-i18n>shellcode<\/span>/);
+      assert.match(cards, /<strong>Executable:<\/strong>/);
+      assert.match(cards, /<strong>Shellcode:<\/strong>/);
+      assert.match(cards, /&#39;alpha\.exe&#39;/);
+      assert.match(cards, /&#39;raw\.bin&#39;/);
+      assert.doesNotMatch(cards, /<strong>Other formats:<\/strong>/);
+    });
+  }
+}
+
+test('staging RPC failure wins over listener guidance and preserves Retry actions', async t => {
+  const app = {
+    GetBuildHistory: async () => [build('alpha', true)],
+    ListHTTPStaging: async () => { throw new Error('jobs unavailable'); },
+  };
+  const h = createHarness(t, app);
+  await BuildsUI.open();
+  const table = h.document.getElementById('bld-build-list').innerHTML;
+  const staging = h.document.getElementById('bld-staging-list').innerHTML;
+  assert.match(table, /Staging unavailable/);
+  assert.doesNotMatch(table, /Listener required/);
+  assert.match(staging, /Unable to load HTTP staging/);
+  assert.match(staging, /jobs unavailable/);
+  assert.match(staging, />Retry<\/button>/);
+  assert.match(h.document.getElementById('bld-build-list').innerHTML, /Staging unavailable/);
 });
 
 test('late inventory cannot cross close or reopen boundaries', async t => {

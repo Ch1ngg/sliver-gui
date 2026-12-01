@@ -107,6 +107,7 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
       { name: 'alpha', goos: 'windows', goarch: 'amd64', format: 'executable', mode: 'session', c2Urls: ['https://c2.example/alpha'], staged: true, resourceId: 42 },
       { name: 'raw', goos: 'linux', goarch: 'amd64', format: 'shellcode', mode: 'beacon', c2Urls: ['https://c2.example/raw'], staged: true, resourceId: 77 },
       { name: 'waiting', goos: 'windows', goarch: 'amd64', format: 'service', mode: 'session', c2Urls: ['https://c2.example/waiting'], staged: true, resourceId: 99 },
+      { name: 'broken', goos: 'windows', goarch: 'amd64', format: 'executable', mode: 'session', c2Urls: ['https://c2.example/broken'], staged: true, resourceId: 0 },
     ];
     window.go = { main: { App: {
       GetBuildHistory: async () => { window.__calls.push(['GetBuildHistory']); return builds; },
@@ -114,6 +115,7 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
         { name: 'alpha', resourceId: 42, urls: ['https://one.example:8443/stage?id=42', 'http://two.example:8080/stage?id=42'] },
         { name: 'raw', resourceId: 77, urls: ['https://one.example:8443/stage?id=77'] },
         { name: 'waiting', resourceId: 99, urls: [] },
+        { name: 'broken', resourceId: 0, urls: [], error: 'staged build "broken" has no ResourceID' },
       ]; },
       SetStagedBuilds: async () => { throw new Error('live mutation must not run in layout test'); },
       RegenerateBuild: async () => { throw new Error('download must not run in layout test'); },
@@ -145,6 +147,7 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
     checkboxes: document.querySelectorAll('[data-bld-stage-name]').length,
     urls: [...document.querySelectorAll('.bld-url-row>code')].map(node => node.textContent),
     resources: [...document.querySelectorAll('.bld-stage-card header code')].map(node => node.textContent),
+    stageStates: [...document.querySelectorAll('.bld-stage-state')].map(node => node.textContent),
     guidance: document.querySelector('.bld-stage-grid').textContent,
     purpose: document.getElementById('bld-purpose').textContent,
     fits: document.documentElement.scrollWidth <= innerWidth,
@@ -152,9 +155,10 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
   }))()`);
   assert.equal(desktop.heading, 'Builds & HTTP staging');
   assert.equal(desktop.columns.split(' ').length, 2);
-  assert.equal(desktop.checkboxes, 3);
+  assert.equal(desktop.checkboxes, 4);
   assert.deepEqual(desktop.urls, ['http://two.example:8080/stage?id=42', 'https://one.example:8443/stage?id=42', 'https://one.example:8443/stage?id=77']);
-  assert.deepEqual(desktop.resources, ['42', '77', '99']);
+  assert.deepEqual(desktop.resources, ['42', 'Unavailable', '77', '99']);
+  assert.deepEqual(desktop.stageStates, ['URL ready', 'ResourceID error', 'URL ready', 'Listener required']);
   assert.match(desktop.guidance, /No active HTTP\(S\) listener/);
   assert.match(desktop.guidance, /MSF stager/);
   assert.match(desktop.purpose, /Never paste a staging URL into Generate as an implant C2 endpoint/);
@@ -190,6 +194,9 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
     discard: document.getElementById('bld-discard').textContent,
     copy: document.querySelector('[data-bld-action="copy-url"]').textContent,
     copyResource: document.querySelector('[data-bld-action="copy-resource-id"]').textContent,
+    resourceError: document.querySelector('.bld-card-error').textContent,
+    fallback: SliverI18n.translate('First stage'),
+    copyFailure: SliverI18n.translate('Copy failed: denied'),
     listener: document.querySelector('.bld-listener-warning').textContent,
     purpose: document.querySelector('.bld-purpose').textContent,
     selection: document.getElementById('bld-selection').textContent,
@@ -200,9 +207,28 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
   assert.equal(chinese.discard, '放弃修改');
   assert.equal(chinese.copy, '复制 URL');
   assert.equal(chinese.copyResource, '复制 ResourceID');
+  assert.equal(chinese.resourceError, 'Staging 构建 "broken" 没有 ResourceID');
+  assert.equal(chinese.fallback, '第一阶段载荷');
+  assert.equal(chinese.copyFailure, '复制失败：denied');
   assert.match(chinese.listener, /没有活动的 HTTP\(S\) 监听器/);
   assert.match(chinese.purpose, /切勿.*C2 端点/);
-  assert.equal(chinese.selection, '已选择 3/3 项');
+  assert.equal(chinese.selection, '已选择 4/4 项');
   assert.equal(chinese.fits, true);
   assert.deepEqual(await cdp.evaluate('window.__calls'), [['GetBuildHistory'], ['ListHTTPStaging']]);
+
+  await cdp.evaluate(`(async () => {
+    await SliverI18n.setLanguage('en', { syncBackend: false });
+    App().GetBuildHistory = async () => [{ name: 'alpha', goos: 'windows', goarch: 'amd64', format: 'executable', mode: 'session', c2Urls: [], staged: true, resourceId: 42 }];
+    App().ListHTTPStaging = async () => { throw new Error('jobs unavailable'); };
+    await BuildsUI.open();
+  })()`);
+  const retry = await cdp.evaluate(`(() => ({
+    labels: [...document.querySelectorAll('[data-bld-action="refresh"]')].map(node => node.textContent),
+    stage: document.querySelector('.bld-stage-state').textContent,
+    error: document.getElementById('bld-staging-list').textContent,
+  }))()`);
+  assert.deepEqual(retry.labels, ['Refresh', 'Retry']);
+  assert.equal(retry.stage, 'Staging unavailable');
+  assert.match(retry.error, /jobs unavailable/);
+  assert.doesNotMatch(retry.error, /No active HTTP\(S\) listener/);
 });
