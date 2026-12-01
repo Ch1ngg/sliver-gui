@@ -2070,10 +2070,11 @@ document.querySelectorAll('.tb-btn').forEach(btn => {
 function openViewPanel(id, title, content) {
   document.getElementById('modal-title').textContent = title;
   const body = document.getElementById('modal-body');
-  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'scripts-modal-body', 'file-reader-body');
+  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'builds-modal-body', 'scripts-modal-body', 'file-reader-body');
   const modal = document.querySelector('.modal');
   modal.classList.toggle('lis-modal', id === '_listeners');
   modal.classList.toggle('web-modal', id === '_websites');
+  modal.classList.toggle('builds-modal', id === '_builds');
   modal.classList.toggle('scripts-modal', id === 'scripts');
   modal.classList.toggle('file-reader-modal', id === '_file_reader');
   body.innerHTML = content;
@@ -2862,20 +2863,7 @@ async function refreshHostsList() {
 }
 
 function openBuildsPanel() {
-  openViewPanel('_builds', 'Builds', `<div style="overflow:auto;flex:1" id="builds-list"><div style="padding:10px;color:var(--muted)">Loading...</div></div>`);
-  refreshBuildsList();
-}
-async function refreshBuildsList() {
-  const el = document.getElementById('builds-list'); if (!el) return;
-  const builds = await App().GetBuildHistory().catch(() => []);
-  if (!builds?.length) { el.innerHTML = '<div style="padding:10px;color:var(--muted)">No builds yet.</div>'; return; }
-  el.innerHTML = builds.map(b => `<div style="padding:4px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1" data-no-i18n>${esc(b.name)}</span><span style="color:var(--muted)" data-no-i18n>${esc(b.goos)}/${esc(b.goarch)}</span><span style="color:var(--muted)" data-no-i18n>${esc(b.format)}</span><span style="color:var(--muted);font-family:var(--mono);max-width:180px;overflow:hidden;text-overflow:ellipsis" data-no-i18n>${esc((b.c2Urls||[]).join(','))}</span><button class="btn small" onclick="buildRegen('${esc(b.name)}')">Download</button><button class="btn small danger" onclick="deleteBuild('${esc(b.name)}')">Del</button></div>`).join('');
-}
-async function deleteBuild(name) {
-  if (!(await uiConfirm(`Delete build ${esc(name)}?`, { title: 'Delete build', okLabel: 'Delete', danger: true }))) return;
-  await App().DeleteBuild(name)
-    .then(() => { toast('ok', `Deleted build ${name}`); refreshBuildsList(); })
-    .catch(e => toast('err', 'Delete failed: ' + e));
+  return window.BuildsUI.open();
 }
 async function buildRegen(name) {
   await languageSynced();

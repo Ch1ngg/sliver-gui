@@ -426,8 +426,10 @@
       if (!isCurrent(session)) return;
       if (result.error) throw new Error(result.error);
       const name = result.name || result.file;
-      resultEl.innerHTML = `<span>[OK] Build created: ${escapeHTML(name)}</span> <button class="btn small" type="button">⬇ Save to disk</button>`;
+      const httpC2 = splitList(session.state.c2Url).some(endpoint => /^https?:\/\//i.test(endpoint.trim()));
+      resultEl.innerHTML = `<span>[OK] Build created: ${escapeHTML(name)}</span> <button class="btn small" type="button">⬇ Save to disk</button>${httpC2 ? '<div class="gen-staging-hint"><span>HTTP C2 build created. Open Builds to include it in the HTTP staging allowlist. Staging URLs are first-stage downloads only, not C2 endpoints.</span><button class="btn small" type="button" data-gen-open-builds>Configure HTTP staging</button></div>' : ''}`;
       resultEl.querySelector('button').addEventListener('click', () => { if (isCurrent(session)) buildRegen(name); });
+      resultEl.querySelector('[data-gen-open-builds]')?.addEventListener('click', () => { if (isCurrent(session) && typeof openBuildsPanel === 'function') openBuildsPanel(); });
       buildRegen(name);
     } catch (error) {
       if (isCurrent(session)) actionError.textContent = `Generation failed: ${error.message || error}`;

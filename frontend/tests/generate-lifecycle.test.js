@@ -36,7 +36,11 @@ class FakeElement {
       .map(match => ({ value: match[1], textContent: match[2] }));
   }
   get innerHTML() { return this._innerHTML || ''; }
-  querySelector(selector) { return selector === 'button' ? (this.button ||= new FakeElement()) : null; }
+  querySelector(selector) {
+    if (selector === 'button') return (this.button ||= new FakeElement());
+    if (selector === '[data-gen-open-builds]' && String(this._innerHTML || '').includes('data-gen-open-builds')) return (this.stagingButton ||= new FakeElement());
+    return null;
+  }
 }
 
 class FakeForm extends FakeElement {
@@ -118,7 +122,7 @@ function createHarness() {
 
 function installHarness(t, app) {
   const harness = createHarness();
-  const keys = ['document', 'MutationObserver', 'openViewPanel', 'App', 'toast', 'refreshProfilesList', 'uiConfirm', 'buildRegen'];
+  const keys = ['document', 'MutationObserver', 'openViewPanel', 'App', 'toast', 'refreshProfilesList', 'uiConfirm', 'buildRegen', 'openBuildsPanel'];
   const previous = Object.fromEntries(keys.map(key => [key, global[key]]));
   Object.assign(global, {
     document: harness.document,
@@ -129,6 +133,7 @@ function installHarness(t, app) {
     refreshProfilesList: () => {},
     uiConfirm: async () => true,
     buildRegen: () => {},
+    openBuildsPanel: () => {},
   });
   t.after(() => { for (const key of keys) { if (previous[key] === undefined) delete global[key]; else global[key] = previous[key]; } });
   return harness;
@@ -275,4 +280,30 @@ test('save retry clears stale errors at start and after success', async t => {
   assert.equal(attempts, 2);
   assert.equal(events.length, 1);
   assert.match(events[0][1], /Profile saved: retry-profile/);
+});
+
+test('successful HTTP C2 generation offers Builds staging handoff while mTLS does not', async t => {
+  const opened = [];
+  const app = {
+    GetCompilerInfo: async () => info,
+    ListenerC2Options: async () => [],
+    GenerateImplant: async () => ({ name: 'http-build' }),
+  };
+  const harness = installHarness(t, app);
+  global.openBuildsPanel = () => opened.push(true);
+  await GenerateUI.open();
+  let current = harness.current();
+  current.elements.c2Url.value = 'https://c2.example:8443';
+  current.form.listeners.input({ target: current.elements.c2Url });
+  await current.form.listeners.submit({ preventDefault() {} });
+  assert.match(current.ids['gen-result'].innerHTML, /HTTP C2 build created\. Open Builds/);
+  assert.match(current.ids['gen-result'].innerHTML, /not C2 endpoints/);
+  current.ids['gen-result'].stagingButton.listeners.click();
+  assert.equal(opened.length, 1);
+
+  await GenerateUI.open();
+  current = harness.current();
+  await current.form.listeners.submit({ preventDefault() {} });
+  assert.doesNotMatch(current.ids['gen-result'].innerHTML, /HTTP C2 build created/);
+  assert.equal(current.ids['gen-result'].stagingButton, undefined);
 });
