@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"sliver-gui/internal/sliverclient"
+
 	"github.com/bishopfox/sliver/protobuf/clientpb"
 	"github.com/bishopfox/sliver/protobuf/commonpb"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -150,6 +152,8 @@ var dialogTranslations = map[string]string{
 	"PEM Certificate (*.pem, *.crt, *.cer)":   "PEM 证书（*.pem、*.crt、*.cer）",
 	"Choose PEM Private Key":                  "选择 PEM 私钥",
 	"PEM Private Key (*.pem, *.key)":          "PEM 私钥（*.pem、*.key）",
+	"Select GeoIP database (.mmdb)":           "选择 GeoIP 数据库（.mmdb）",
+	"MaxMind database (*.mmdb)":               "MaxMind 数据库（*.mmdb）",
 	"Save encoded shellcode":                  "保存编码后的 shellcode",
 }
 

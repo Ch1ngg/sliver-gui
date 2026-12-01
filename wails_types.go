@@ -240,6 +240,30 @@ type GenerateResult struct {
 	Error string `json:"error,omitempty"`
 }
 
+type GeoIPLocation struct {
+	IP          string   `json:"ip"`
+	Kind        string   `json:"kind"`
+	Found       bool     `json:"found"`
+	Country     string   `json:"country,omitempty"`
+	CountryCode string   `json:"countryCode,omitempty"`
+	Region      string   `json:"region,omitempty"`
+	RegionCode  string   `json:"regionCode,omitempty"`
+	City        string   `json:"city,omitempty"`
+	Latitude    *float64 `json:"latitude,omitempty"`
+	Longitude   *float64 `json:"longitude,omitempty"`
+	TimeZone    string   `json:"timezone,omitempty"`
+}
+
+type GeoIPStatus struct {
+	Configured   bool   `json:"configured"`
+	Available    bool   `json:"available"`
+	Path         string `json:"path,omitempty"`
+	Source       string `json:"source"`
+	DatabaseType string `json:"databaseType,omitempty"`
+	BuildTime    string `json:"buildTime,omitempty"`
+	Error        string `json:"error,omitempty"`
+}
+
 type HTTPC2View struct {
 	Name    string `json:"name"`
 	ID      string `json:"id"`

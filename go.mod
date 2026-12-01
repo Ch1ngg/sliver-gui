@@ -4,6 +4,7 @@ go 1.25.8
 
 require (
 	github.com/bishopfox/sliver v1.7.4-0.20260715053412-e53f66de72b9
+	github.com/oschwald/maxminddb-golang v1.13.1
 	github.com/saintfish/chardet v0.0.0-20230101081208-5e3ef4b5456d
 	github.com/wailsapp/wails/v2 v2.9.1
 	google.golang.org/grpc v1.79.3

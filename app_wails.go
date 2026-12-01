@@ -91,6 +91,10 @@ func (a *App) GenerateWGClientConfig() (WGClientConfigView, error) {
 	return convertWGClientConfigViewFromGUI(v0), v1
 }
 
+func (a *App) GeoIPStatus() GeoIPStatus {
+	return convertGeoIPStatusFromGUI(a.App.GeoIPStatus())
+}
+
 func (a *App) GetAgentIPs(sessionID string) AgentIPs {
 	v0 := a.App.GetAgentIPs(sessionID)
 	return convertAgentIPsFromGUI(v0)
@@ -545,6 +549,16 @@ func (a *App) ChooseCertificatePair() (CertificatePairSelection, error) {
 	return CertificatePairSelection(selection), err
 }
 
+func (a *App) ChooseGeoIPDatabase() (GeoIPStatus, error) {
+	status, err := a.App.ChooseGeoIPDatabase()
+	return convertGeoIPStatusFromGUI(status), err
+}
+
+func (a *App) LookupIPLocation(ip string) (GeoIPLocation, error) {
+	location, err := a.App.LookupIPLocation(ip)
+	return convertGeoIPLocationFromGUI(location), err
+}
+
 func (a *App) SetStagedBuilds(names []string) error {
 	return a.App.SetStagedBuilds(names)
 }
@@ -775,6 +789,14 @@ func convertGenerateResultFromGUI(v gui.GenerateResult) GenerateResult {
 
 func convertWGClientConfigViewFromGUI(v gui.WGClientConfigView) WGClientConfigView {
 	return WGClientConfigView(v)
+}
+
+func convertGeoIPLocationFromGUI(v gui.GeoIPLocation) GeoIPLocation {
+	return GeoIPLocation(v)
+}
+
+func convertGeoIPStatusFromGUI(v gui.GeoIPStatus) GeoIPStatus {
+	return GeoIPStatus(v)
 }
 
 func convertAgentIPsFromGUI(v gui.AgentIPs) AgentIPs {

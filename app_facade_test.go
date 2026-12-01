@@ -15,6 +15,9 @@ func TestAppFacadePromotesFrontendMethods(t *testing.T) {
 		"GenerateImplant",
 		"ListScripts",
 		"ArmoryList",
+		"GeoIPStatus",
+		"ChooseGeoIPDatabase",
+		"LookupIPLocation",
 		"AppVersion",
 		"ChooseLocalFile",
 		"WriteRemoteTextFile",
@@ -47,6 +50,9 @@ func TestAppFacadeUsesMainDTOs(t *testing.T) {
 		{name: "ListScripts", out: []reflect.Type{reflect.TypeOf([]ScriptInfo{})}},
 		{name: "ArmoryList", out: []reflect.Type{reflect.TypeOf([]ArmoryPackage{}), reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "AppVersion", out: []reflect.Type{reflect.TypeOf(BuildInfo{})}},
+		{name: "GeoIPStatus", out: []reflect.Type{reflect.TypeOf(GeoIPStatus{})}},
+		{name: "ChooseGeoIPDatabase", out: []reflect.Type{reflect.TypeOf(GeoIPStatus{}), reflect.TypeOf((*error)(nil)).Elem()}},
+		{name: "LookupIPLocation", in: []reflect.Type{reflect.TypeOf("")}, out: []reflect.Type{reflect.TypeOf(GeoIPLocation{}), reflect.TypeOf((*error)(nil)).Elem()}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -71,6 +77,35 @@ func TestAppFacadeUsesMainDTOs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestConvertGeoIPLocationFromGUI(t *testing.T) {
+	latitude, longitude := 37.5, -122.25
+	input := gui.GeoIPLocation{
+		IP:          "8.8.8.8",
+		Kind:        "public",
+		Found:       true,
+		Country:     "United States",
+		CountryCode: "US",
+		Latitude:    &latitude,
+		Longitude:   &longitude,
+		TimeZone:    "America/Los_Angeles",
+	}
+	got := convertGeoIPLocationFromGUI(input)
+	if got.Latitude == nil || *got.Latitude != latitude {
+		t.Fatalf("converted latitude = %v, want %v", got.Latitude, latitude)
+	}
+	if got.Longitude == nil || *got.Longitude != longitude {
+		t.Fatalf("converted longitude = %v, want %v", got.Longitude, longitude)
+	}
+	if got.CountryCode != "US" || got.TimeZone != "America/Los_Angeles" {
+		t.Fatalf("converted location = %+v, want country code and timezone", got)
+	}
+
+	unknown := convertGeoIPLocationFromGUI(gui.GeoIPLocation{IP: "1.1.1.1", Kind: "public", Found: true, Country: "Australia"})
+	if unknown.Latitude != nil || unknown.Longitude != nil {
+		t.Fatalf("converted unknown coordinates = %v,%v, want nil", unknown.Latitude, unknown.Longitude)
 	}
 }
 
