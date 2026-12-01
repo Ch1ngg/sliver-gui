@@ -160,7 +160,8 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
   assert.deepEqual(desktop.resources, ['42', 'Unavailable', '77', '99']);
   assert.deepEqual(desktop.stageStates, ['URL ready', 'ResourceID error', 'URL ready', 'Listener required']);
   assert.match(desktop.guidance, /No active HTTP\(S\) listener/);
-  assert.match(desktop.guidance, /MSF stager/);
+  assert.match(desktop.guidance, /PowerShell: download and run/);
+  assert.match(desktop.guidance, /sh: download only; provide a compatible loader/);
   assert.match(desktop.purpose, /Never paste a staging URL into Generate as an implant C2 endpoint/);
   assert.equal(desktop.fits, true);
   assert.deepEqual(desktop.calls, [['GetBuildHistory'], ['ListHTTPStaging']]);
@@ -194,6 +195,8 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
     discard: document.getElementById('bld-discard').textContent,
     copy: document.querySelector('[data-bld-action="copy-url"]').textContent,
     copyResource: document.querySelector('[data-bld-action="copy-resource-id"]').textContent,
+    copyCommand: document.querySelector('[data-bld-action="copy-command"]').textContent,
+    commandLabel: document.querySelector('.bld-command>span').textContent,
     resourceError: document.querySelector('.bld-card-error').textContent,
     fallback: SliverI18n.translate('First stage'),
     copyFailure: SliverI18n.translate('Copy failed: denied'),
@@ -207,6 +210,8 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
   assert.equal(chinese.discard, '放弃修改');
   assert.equal(chinese.copy, '复制 URL');
   assert.equal(chinese.copyResource, '复制 ResourceID');
+  assert.equal(chinese.copyCommand, '复制命令');
+  assert.equal(chinese.commandLabel, 'PowerShell：下载并运行');
   assert.equal(chinese.resourceError, 'Staging 构建 "broken" 没有 ResourceID');
   assert.equal(chinese.fallback, '第一阶段载荷');
   assert.equal(chinese.copyFailure, '复制失败：denied');
