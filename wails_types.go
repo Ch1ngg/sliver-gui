@@ -270,6 +270,11 @@ type HTTPC2View struct {
 	Created int64  `json:"created"`
 }
 
+type HTTPC2ProfileFile struct {
+	Name        string `json:"name"`
+	ProfileJSON string `json:"profileJson"`
+}
+
 type HostView struct {
 	ID        string `json:"id"`
 	Hostname  string `json:"hostname"`

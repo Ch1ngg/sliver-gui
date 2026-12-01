@@ -230,6 +230,11 @@ func (a *App) ListHTTPC2Profiles() ([]HTTPC2View, error) {
 	return convertHTTPC2ViewFromGUISlice(v0), v1
 }
 
+func (a *App) ReadHTTPC2ProfileFile(path string) (HTTPC2ProfileFile, error) {
+	v0, v1 := a.App.ReadHTTPC2ProfileFile(path)
+	return convertHTTPC2ProfileFileFromGUI(v0), v1
+}
+
 func (a *App) ListHosts() ([]HostView, error) {
 	v0, v1 := a.App.ListHosts()
 	return convertHostViewFromGUISlice(v0), v1
@@ -1110,6 +1115,10 @@ func convertLsResultFromGUI(v gui.LsResult) LsResult {
 
 func convertHTTPC2ViewFromGUI(v gui.HTTPC2View) HTTPC2View {
 	return HTTPC2View(v)
+}
+
+func convertHTTPC2ProfileFileFromGUI(v gui.HTTPC2ProfileFile) HTTPC2ProfileFile {
+	return HTTPC2ProfileFile(v)
 }
 
 func convertHTTPC2ViewFromGUISlice(v []gui.HTTPC2View) []HTTPC2View {

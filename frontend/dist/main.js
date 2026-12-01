@@ -2108,7 +2108,7 @@ document.querySelectorAll('.tb-btn[data-view]').forEach(btn => {
 function openViewPanel(id, title, content) {
   document.getElementById('modal-title').textContent = title;
   const body = document.getElementById('modal-body');
-  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'builds-modal-body', 'scripts-modal-body', 'file-reader-body', 'geoip-modal-body', 'profiles-modal-body');
+  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'builds-modal-body', 'scripts-modal-body', 'file-reader-body', 'geoip-modal-body', 'profiles-modal-body', 'c2-modal-body');
   const modal = document.querySelector('.modal');
   modal.classList.toggle('lis-modal', id === '_listeners');
   modal.classList.toggle('web-modal', id === '_websites');
@@ -2117,7 +2117,9 @@ function openViewPanel(id, title, content) {
   modal.classList.toggle('file-reader-modal', id === '_file_reader');
   modal.classList.toggle('geoip-modal', id === '_geoip');
   modal.classList.toggle('profiles-modal', id === '_profiles');
+  modal.classList.toggle('c2-modal', id === 'c2profiles');
   body.classList.toggle('profiles-modal-body', id === '_profiles');
+  body.classList.toggle('c2-modal-body', id === 'c2profiles');
   body.classList.toggle('geoip-modal-body', id === '_geoip');
   body.innerHTML = content;
   document.getElementById('modal-overlay').classList.remove('hidden');
@@ -3091,8 +3093,8 @@ async function runServerCmd(raw) {
         return appendServer(`[+] encoded shellcode saved to ${p}`, 'info');
       }
       case 'c2profile': {
-        if (args[0] === 'edit') { if (!args[1]) return appendServer('usage: c2profile edit <name>', 'err'); openC2Editor(args[1]); return appendServer(`[*] editing HTTP C2 profile ${args[1]}`, 'info'); }
-        if (args[0] === 'new')  { openC2Editor(''); return appendServer('[*] new HTTP C2 profile editor opened', 'info'); }
+        if (args[0] === 'edit') { if (!args[1]) return appendServer('usage: c2profile edit <name>', 'err'); openC2ProfileEditor(args[1]); return appendServer(`[*] editing HTTP C2 profile ${args[1]}`, 'info'); }
+        if (args[0] === 'new')  { openC2ProfileEditor(); return appendServer('[*] new HTTP C2 profile editor opened', 'info'); }
         if (!args[0]) return appendServer('usage: c2profile <name> | edit <name> | new   (view/edit HTTP C2 profiles)', 'err');
         const j = await App().GetHTTPC2Profile(args[0]); return appendServer(j, 'out');
       }
@@ -3181,35 +3183,6 @@ function openLootPanel() {
   refreshLootList();
 }
 
-// HTTP C2 profile editor — load the profile as JSON, edit, save back.
-async function openC2Editor(name) {
-  openViewPanel('_c2edit', `HTTP C2 Profile${name ? ' — ' + name : ''}`,
-    `<div style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0">
-       <p style="color:var(--muted);font-size:11px;margin:0">Edit the profile JSON below. To clone it, change the "name" field and click Save as new. Malformed JSON is rejected by the teamserver.</p>
-       <textarea id="c2-json" class="notes-area" style="flex:1;min-height:260px;font-family:var(--mono);font-size:11px;line-height:1.5" spellcheck="false">Loading…</textarea>
-       <div style="display:flex;gap:8px;align-items:center">
-         <button id="c2-save" class="btn accent">Save (overwrite)</button>
-         <button id="c2-savenew" class="btn">Save as new</button>
-         <span id="c2-status" style="font-size:11px;color:var(--muted)"></span>
-       </div>
-     </div>`);
-  const ta = document.getElementById('c2-json'), status = document.getElementById('c2-status');
-  if (name) {
-    try { ta.value = await App().GetHTTPC2Profile(name); }
-    catch (e) { ta.value = ''; status.textContent = 'load error: ' + e; }
-  } else {
-    ta.value = '';
-    ta.placeholder = 'Paste an HTTP C2 profile JSON (copy one from "c2profile <name>" as a starting point).';
-  }
-  const save = async overwrite => {
-    if (!ta.value.trim()) { status.textContent = 'nothing to save'; return; }
-    status.textContent = 'saving…';
-    try { await App().SaveHTTPC2Profile(ta.value, overwrite); status.textContent = '✓ saved'; toast('ok', 'HTTP C2 profile saved'); }
-    catch (e) { status.textContent = '✕ ' + e; toast('err', String(e)); }
-  };
-  document.getElementById('c2-save').addEventListener('click', () => save(true));
-  document.getElementById('c2-savenew').addEventListener('click', () => save(false));
-}
 async function refreshLootList() {
   const el = document.getElementById('loot-list'); if (!el) return;
   const loot = await App().GetLoot().catch(() => []);
@@ -4348,7 +4321,7 @@ async function exportReport() {
 }
 
 // ── C2 Profile Editor ─────────────────────────────────────────────────────────
-async function openC2ProfileEditor() {
+async function openC2ProfileEditor(selectedName) {
   const profiles = await App().ListHTTPC2Profiles().catch(() => []);
   let profileOpts = profiles.length
     ? profiles.map(p => `<div class="c2p-item" data-name="${esc(p.name)}" data-no-i18n>${esc(p.name)}</div>`).join('')
@@ -4366,6 +4339,8 @@ async function openC2ProfileEditor() {
       <div class="c2-editor-toolbar">
         <span class="c2-editor-name" id="c2-active-name">Select a profile to edit</span>
         <span class="spacer"></span>
+        <button class="btn small" id="c2-import-btn">Import JSON</button>
+        <button class="btn small" id="c2-export-btn">Export JSON</button>
         <button class="btn small" id="c2-save-btn">Save (Overwrite)</button>
         <button class="btn small" id="c2-save-new-btn">Save as New</button>
       </div>
@@ -4379,7 +4354,7 @@ async function openC2ProfileEditor() {
   const editor = document.getElementById('c2-json-editor');
   const status = document.getElementById('c2-editor-status');
   const activeName = document.getElementById('c2-active-name');
-  let currentProfileName = null;
+  let transferring = false;
 
   // Load profile into editor
   async function loadProfile(name) {
@@ -4387,7 +4362,6 @@ async function openC2ProfileEditor() {
     const json = await App().GetHTTPC2Profile(name).catch(e => null);
     if (!json) { status.textContent = 'Failed to load profile'; return; }
     editor.value = json;
-    currentProfileName = name;
     activeName.dataset.noI18n = 'true';
     activeName.textContent = name;
     status.textContent = `Loaded: ${name}`;
@@ -4396,6 +4370,48 @@ async function openC2ProfileEditor() {
 
   document.querySelectorAll('.c2p-item').forEach(el => {
     el.addEventListener('click', () => loadProfile(el.dataset.name));
+  });
+
+  document.getElementById('c2-import-btn')?.addEventListener('click', async () => {
+    if (transferring) return;
+    const path = await App().ChooseLocalFile('Select HTTP C2 profile JSON').catch(e => { status.textContent = 'Import failed: ' + e; return ''; });
+    if (!path) { status.textContent = 'Import cancelled'; return; }
+    transferring = true;
+    status.textContent = 'Reading profile…';
+    try {
+      const imported = await App().ReadHTTPC2ProfileFile(path);
+      const current = await App().ListHTTPC2Profiles().catch(() => []);
+      const exists = (current || []).some(profile => profile.name === imported.name);
+      if (exists) {
+        const replace = await uiConfirm(`Replace HTTP C2 profile ${imported.name}?`, { title: 'Replace C2 profile', okLabel: 'Replace', danger: true });
+        if (!replace) { status.textContent = 'Import cancelled'; return; }
+      }
+      await App().SaveHTTPC2Profile(imported.profileJson, exists);
+      toast('ok', exists ? `C2 profile replaced: ${imported.name}` : `C2 profile imported: ${imported.name}`);
+      await openC2ProfileEditor(imported.name);
+    } catch (e) {
+      status.textContent = 'Import failed: ' + e;
+      toast('err', String(e));
+    } finally {
+      transferring = false;
+    }
+  });
+
+  document.getElementById('c2-export-btn')?.addEventListener('click', async () => {
+    if (transferring) return;
+    if (!editor.value.trim()) { status.textContent = 'Editor is empty'; return; }
+    transferring = true;
+    status.textContent = 'Exporting…';
+    try {
+      const path = await App().ExportHTTPC2Profile(editor.value);
+      status.textContent = `Exported: ${path}`;
+      toast('ok', `C2 profile exported: ${path}`);
+    } catch (e) {
+      status.textContent = 'Export failed: ' + e;
+      if (!String(e).includes('cancelled')) toast('err', String(e));
+    } finally {
+      transferring = false;
+    }
   });
 
   document.getElementById('c2-save-btn')?.addEventListener('click', async () => {
@@ -4421,12 +4437,13 @@ async function openC2ProfileEditor() {
 
   document.getElementById('c2-new-btn')?.addEventListener('click', () => {
     editor.value = JSON.stringify({ name: 'new-profile', implantConfig: {}, serverConfig: {} }, null, 2);
-    currentProfileName = null;
     delete activeName.dataset.noI18n;
     activeName.textContent = 'New Profile';
     status.textContent = 'Edit JSON and click "Save as New"';
     document.querySelectorAll('.c2p-item').forEach(el => el.classList.remove('active'));
   });
+
+  if (selectedName) await loadProfile(selectedName);
 }
 
 // Wire up sound & count check interval

@@ -209,6 +209,8 @@
           <div class="gen-field"><div class="gen-label-action"><label for="gen-c2Url">C2 endpoints</label><select id="gen-listener" aria-label="Add listener"><option value="">Add listener…</option></select></div><textarea id="gen-c2Url" name="c2Url" rows="3" data-no-i18n placeholder="mtls://team.example:8888&#10;https://fallback.example" aria-describedby="gen-c2Url-description gen-c2Url-error"></textarea><small id="gen-c2Url-description">One URL per line or comma-separated. Endpoints without a scheme default to mTLS.</small><p id="gen-c2Url-error" class="gen-error" data-gen-error="c2Url" role="status" aria-live="polite" aria-atomic="true"></p></div>
           <div class="gen-grid gen-grid-three">${selectField('Connection strategy', 'connectionStrategy', [['', 'Sequential'], ['s', 'Random start'], ['r', 'Random'], ['rd', 'Random domain']], 'Sequential is the deterministic default.')}${field('Reconnect delay (seconds)', 'reconnectSeconds', { type: 'number', min: 0, max: 9223372036 })}${field('Poll timeout (seconds)', 'pollTimeoutSeconds', { type: 'number', min: 0, max: 9223372036 })}</div>
           <div id="gen-beacon-options" class="gen-grid" hidden>${field('Beacon interval (seconds)', 'interval', { type: 'number', min: 5, max: 9223372036 })}${field('Beacon jitter (seconds)', 'jitter', { type: 'number', min: 0, max: 9223372036 })}</div>
+          ${selectField('HTTP C2 profile', 'httpC2Profile', [['', 'Loading HTTP C2 profiles…']], 'Used by HTTP/HTTPS endpoints. Leave unset to let the server use its default profile.')}
+          <p id="gen-httpC2Profile-status" class="gen-notice" role="status" aria-live="polite" hidden></p>
         </section>
         <details class="gen-advanced"><summary><span>🛡 <span>Build hardening</span></span><span class="gen-chevron">›</span></summary><div class="gen-advanced-content"><div class="gen-toggle-grid">${toggle('Obfuscate symbols', 'obfuscateSymbols', 'Randomize identifiers in the generated source.')}${toggle('Pure Go networking', 'netGo', 'Prefer the portable Go resolver and networking stack.')}${toggle('Evasion', 'evasion', 'Enable target-specific defensive evasion at compile time.')}${toggle('Debug build', 'debug', 'Retain diagnostic information and verbose runtime logging.')}${toggle('Run at load', 'runAtLoad', 'Invoke shared-library entry behavior when the module loads.')}</div><div class="gen-grid">${field('Maximum connection errors', 'maxConnectionErrors', { type: 'number', min: 0, max: 4294967295 })}${field('Exported symbols', 'exports', { placeholder: 'SymbolOne, SymbolTwo', description: 'Comma-separated; shared libraries and archives only.' })}${field('HTTP C2 profile', 'httpC2Profile', { placeholder: 'default' })}<div class="gen-field"><label for="gen-canaryDomains">Canary domains (tripwires)</label><textarea id="gen-canaryDomains" name="canaryDomains" rows="3" data-no-i18n placeholder="example.net" aria-describedby="gen-canaryDomains-description"></textarea><small id="gen-canaryDomains-description">Domains embedded as detection tripwires; they do not receive C2 traffic.</small></div>${field('WireGuard peer IP', 'wgPeerTunIp', { placeholder: 'Assigned automatically' })}${field('WG key exchange port', 'wgKeyExchangePort', { type: 'number', min: 1, max: 65535 })}${field('WG TCP comms port', 'wgTcpCommsPort', { type: 'number', min: 1, max: 65535 })}</div></div></details>
         <details class="gen-advanced"><summary><span>🛡 <span>Execution limits</span></span><span class="gen-chevron">›</span></summary><div class="gen-advanced-content">${toggle('Require domain membership', 'limitDomainJoined', 'Run only when the endpoint is joined to a domain.')}<div class="gen-grid">${field('Not after', 'limitDatetime', { type: 'datetime-local' })}${field('Hostname', 'limitHostname')}${field('Limit username', 'limitUsername')}${field('Required file', 'limitFileExists', { placeholder: 'C:\\ProgramData\\marker' })}${field('Locale', 'limitLocale', { placeholder: 'en-US' })}</div></div></details>
@@ -243,7 +245,7 @@
     openViewPanel('_generate', 'Generate', markup());
     const form = document.getElementById('gen-form');
     if (!form) return;
-    const session = { form, closed: false, busy: false, state: prefillState(prefill), targets: [], compilerReady: false, c2Modified: !!prefill, listeners: [] };
+    const session = { form, closed: false, busy: false, state: prefillState(prefill), targets: [], compilerReady: false, c2Modified: !!prefill, listeners: [], httpC2Profiles: [], httpC2Status: 'loading', httpC2Warning: '' };
     active = session;
     watchSession(session);
     form.closest('.modal-body')?.classList.add('gen-modal-body');
@@ -269,6 +271,7 @@
       session.listeners = [...new Set((urls || []).filter(Boolean))];
       renderListeners(session);
     }).catch(() => { if (isCurrent(session)) renderListeners(session, 'No active listeners available'); });
+    loadHTTPC2Profiles(session, app);
     await compilerPromise;
   }
 
@@ -309,6 +312,7 @@
     document.getElementById('gen-reset').addEventListener('click', () => {
       if (session.busy) return;
       session.state = normalizeTarget(cloneDefaults(), session.targets);
+      session.state.httpC2Profile = defaultHTTPC2Profile(session.httpC2Profiles);
       session.c2Modified = false;
       render(session); refreshState(session);
       document.getElementById('gen-action-error').textContent = '';
@@ -325,6 +329,7 @@
     });
     form.elements.beacon.value = state.beacon ? 'beacon' : 'session';
     renderTargetOptions(session);
+    renderHTTPC2Profiles(session);
     syncConditional(session);
     const status = document.getElementById('gen-compiler-status');
     if (session.compilerWarning) { status.hidden = false; status.textContent = session.compilerWarning; status.title = session.compilerError || ''; status.classList.add('gen-warning'); }
@@ -358,6 +363,63 @@
     document.getElementById('gen-shellcode-section').hidden = state.format !== 'shellcode';
     form.elements.runAtLoad.disabled = session.busy || state.format !== 'shared';
   }
+  function defaultHTTPC2Profile(names) {
+    return names.find(name => name.toLowerCase() === 'default') || names[0] || '';
+  }
+  async function loadHTTPC2Profiles(session, app) {
+    if (!isCurrent(session)) return;
+    if (typeof app.ListHTTPC2Profiles !== 'function') {
+      session.httpC2Status = 'ready';
+      session.httpC2Profiles = [];
+      render(session);
+      return;
+    }
+    try {
+      const profiles = await app.ListHTTPC2Profiles();
+      if (!isCurrent(session)) return;
+      const names = [...new Set((profiles || []).map(profile => String(profile && profile.name || '').trim()).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right));
+      session.httpC2Profiles = names;
+      session.httpC2Status = 'ready';
+      const requested = String(session.state.httpC2Profile || '').trim();
+      if (requested && names.includes(requested)) {
+        session.state.httpC2Profile = requested;
+      } else {
+        const fallback = defaultHTTPC2Profile(names);
+        session.state.httpC2Profile = fallback;
+        session.httpC2Warning = requested
+          ? `HTTP C2 profile ${requested} is no longer available; using ${fallback || 'the server default'}.`
+          : '';
+      }
+      render(session);
+      refreshState(session);
+    } catch (error) {
+      if (!isCurrent(session)) return;
+      session.httpC2Status = 'error';
+      session.httpC2Profiles = [];
+      session.httpC2Warning = 'HTTP C2 profile list unavailable; the server will use its default profile.';
+      render(session);
+      refreshState(session);
+    }
+  }
+  function renderHTTPC2Profiles(session) {
+    const select = session.form.elements.httpC2Profile;
+    if (!select) return;
+    let options;
+    if (session.httpC2Status === 'loading') options = [['', 'Loading HTTP C2 profiles…']];
+    else if (session.httpC2Status === 'error') {
+      const requested = String(session.state.httpC2Profile || '').trim();
+      options = [[requested, requested || 'Server default (profile list unavailable)']];
+    }
+    else if (!session.httpC2Profiles.length) options = [['', 'No profiles (server default)']];
+    else options = session.httpC2Profiles.map(name => [name, name]);
+    setOptions(select, options, session.state.httpC2Profile);
+    const status = document.getElementById('gen-httpC2Profile-status');
+    if (status) {
+      status.hidden = !session.httpC2Warning;
+      status.textContent = session.httpC2Warning;
+    }
+  }
   function renderListeners(session, emptyLabel = 'No active listeners') {
     const select = document.getElementById('gen-listener');
     if (!select) return;
@@ -380,7 +442,7 @@
       if (control.id === 'gen-reset') control.disabled = busy;
       else if (control.id === 'gen-save') control.disabled = busy || !session.compilerReady || Object.keys(errors).length > 0 || !!session.profileNameError || !profileName;
       else if (control.id === 'gen-submit') control.disabled = busy || !session.compilerReady || Object.keys(errors).length > 0;
-      else control.disabled = busy || (control.name === 'runAtLoad' && session.state.format !== 'shared');
+      else control.disabled = busy || (control.name === 'runAtLoad' && session.state.format !== 'shared') || (control.name === 'httpC2Profile' && session.httpC2Status === 'loading');
     });
     document.getElementById('gen-save').textContent = session.saving ? 'Saving…' : 'Save profile';
     document.getElementById('gen-submit').textContent = session.generating ? 'Building…' : 'Generate and save';
