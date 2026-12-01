@@ -53,8 +53,8 @@ class FakeElement {
       const idAttr = /id="([^"]+)"/.exec(match[2]);
       if (idAttr) { element.id = idAttr[1]; this.ownerDocument.register(element); }
       if (match[1] === 'button') {
-        const text = new RegExp(`<button[^>]*class="[^"]*${wanted}[^"]*"[^>]*>([^<]*)</button>`).exec(this._innerHTML);
-        if (text) element.textContent = text[1];
+        const text = new RegExp(`<button[^>]*class="[^"]*${wanted}[^"]*"[^>]*>([\\s\\S]*?)</button>`).exec(this._innerHTML);
+        if (text) element.textContent = text[1].replace(/<[^>]*>/g, '');
       }
       this._queries[selector] = element;
       return element;
@@ -398,6 +398,7 @@ test('table lookup button keeps the exact IP and preserves row double-click', as
   const body = new FakeElement(document, 'agents-body');
   document.register(body);
   const panels = [];
+  const geoLookups = [];
   let interactions = 0;
   const rowObj = { id: 'a1', remoteAddress: '[2001:db8::1]:443', hostname: 'host', username: 'user', os: 'linux', arch: 'amd64', pid: 7, transport: 'mtls', lastCheckin: 'now' };
   const context = vm.createContext({
@@ -414,7 +415,16 @@ test('table lookup button keeps the exact IP and preserves row double-click', as
     openInteract: () => { interactions++; },
     showCtx: () => {},
     openViewPanel: (id, title, markup) => panels.push({ id, title, markup }),
-    App: () => ({ GeoIPStatus: async () => statusMissing, LookupIPLocation: async () => { throw new Error('not configured'); } }),
+    App: () => ({
+      GeoIPStatus: async () => statusMissing,
+      LookupIPLocation: async ip => {
+        geoLookups.push(ip);
+        if (ip.startsWith('fe80:')) return { ip: ip.split('%')[0], kind: 'link-local', found: false };
+        if (ip === '2001:db8::1') return { ip, found: true, country: 'Germany', city: 'Berlin' };
+        if (ip === '203.0.113.7') return { ip, found: true, country: 'United States', city: 'Ashburn' };
+        throw new Error('not configured');
+      },
+    }),
     toast: () => {},
   });
   const renderSource = mainSource.slice(mainSource.indexOf('function renderTable()'), mainSource.indexOf('// ── View toggle'));
@@ -452,6 +462,22 @@ test('table lookup button keeps the exact IP and preserves row double-click', as
   assert.equal(dblStopped, true, 'button double-click stays off the row');
   body.children[0].listeners.dblclick();
   assert.equal(interactions, 1, 'row double-click still opens the interaction console');
+
+  await new Promise(resolve => setTimeout(resolve, 80));
+  const rows = body.children.slice(-5);
+  assert.equal(rows[0].querySelector('.geoip-loc-btn').textContent, 'Germany · Berlin');
+  assert.equal(rows[2].querySelector('.geoip-loc-btn').textContent, 'United States · Ashburn', 'proxy row uses forwarded IP location');
+  assert.equal(rows[4].querySelector('.geoip-loc-btn').textContent, 'Link-local address');
+  assert.equal(rows[1].querySelector('.geoip-loc-btn'), null, 'missing remote IP has no location action');
+  assert.equal(rows[3].querySelector('.geoip-loc-btn'), null, 'DNS n/a has no location action');
+  const lookupsBeforeRefresh = geoLookups.length;
+  vm.runInContext('renderTable()', context);
+  await tick();
+  assert.equal(geoLookups.length, lookupsBeforeRefresh, 'cached IPs are not queried again on refresh');
+  rows[0].querySelector('.geoip-loc-btn').listeners.click();
+  await tick();
+  assert.equal(panels.at(-1).title, 'IP Location');
+  assert.match(panels.at(-1).markup, /2001:db8::1/);
 });
 
 test('context menu item and Chinese strings are wired for IP location', () => {

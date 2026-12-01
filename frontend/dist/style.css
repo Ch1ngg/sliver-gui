@@ -936,6 +936,9 @@ input::placeholder{color:var(--muted);}
 /* ── IP location lookup ───────────────────────────────────────────────────── */
 .remote-cell{white-space:nowrap;}
 .remote-ip{font-family:var(--mono);font-size:11px;overflow-wrap:anywhere;}
+.geoip-location-cell{max-width:190px;}
+.geoip-loc-btn{display:block;max-width:178px;padding:2px 0;border:0;background:none;color:var(--text-dim);font-size:11px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}
+.geoip-loc-btn:hover,.geoip-loc-btn:focus-visible{color:var(--cyan);text-decoration:underline;outline:none;}
 .geoip-lookup-btn{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:6px;width:18px;height:18px;padding:0;line-height:1;border:1px solid var(--border-hi);background:transparent;color:var(--muted);border-radius:4px;font-size:12px;cursor:pointer;transition:color .12s,border-color .12s,background .12s;}
 .geoip-lookup-btn:hover,.geoip-lookup-btn:focus-visible{color:#fff;border-color:var(--accent);background:var(--accent-dim);outline:none;}
 .modal.geoip-modal{width:560px;}

@@ -1385,6 +1385,8 @@ Pivot / 隧道（仅限会话）：
     'Select one or more builds above and apply the staging set. An empty applied set serves no first stages.': '在上方选择一个或多个构建并应用 Staging 集合。应用空集合后不提供任何第一阶段载荷。',
     'ResourceID:': 'ResourceID：',
     'Unavailable': '不可用',
+    'Location': '归属地',
+    'Looking up IP location…': '正在查询 IP 归属地…',
     'First stage': '第一阶段载荷',
     'Download example (not executed)': '下载示例（不会执行）',
     'Copy command': '复制命令',

@@ -410,7 +410,7 @@ function renderTable() {
     const lookup = isGeoIPAddress(remoteIP)
       ? `<button class="geoip-lookup-btn" type="button" aria-label="IP location lookup" title="IP location lookup">⌕</button>`
       : '';
-    tr.innerHTML = `<td class="${typeCls}">${kind.toUpperCase()}</td><td>${esc(o.name||o.id.slice(0,8))}</td><td>${esc(o.hostname)}</td>${userCell(o)}<td class="remote-cell"><span class="remote-ip">${esc(remoteIP || '-')}</span>${lookup}</td><td>${esc(o.os)}/${esc(o.arch)}</td><td>${o.pid}</td><td>${esc(o.transport)}</td><td>${esc(o.lastCheckin)}</td><td class="${o.isDead?'status-dead':'status-alive'}">${o.isDead?'DEAD':'ALIVE'}</td>`;
+    tr.innerHTML = `<td class="${typeCls}">${kind.toUpperCase()}</td><td>${esc(o.name||o.id.slice(0,8))}</td><td>${esc(o.hostname)}</td>${userCell(o)}<td class="remote-cell"><span class="remote-ip">${esc(remoteIP || '-')}</span>${lookup}</td>${geoIPColumnCell(remoteIP, o.remoteAddress)}<td>${esc(o.os)}/${esc(o.arch)}</td><td>${o.pid}</td><td>${esc(o.transport)}</td><td>${esc(o.lastCheckin)}</td><td class="${o.isDead?'status-dead':'status-alive'}">${o.isDead?'DEAD':'ALIVE'}</td>`;
     tr.addEventListener('dblclick', () => openInteract(kind, o));
     tr.addEventListener('contextmenu', e => showCtx(e, kind, o));
     const lookupBtn = tr.querySelector('.geoip-lookup-btn');
@@ -419,6 +419,11 @@ function renderTable() {
       // double-clicks stay on the button instead of opening the interaction console.
       lookupBtn.addEventListener('click', () => openGeoIPLookup(o.remoteAddress));
       lookupBtn.addEventListener('dblclick', e => e.stopPropagation());
+    }
+    const locationBtn = tr.querySelector('.geoip-loc-btn');
+    if (locationBtn) {
+      locationBtn.addEventListener('click', () => openGeoIPLookup(o.remoteAddress));
+      locationBtn.addEventListener('dblclick', e => e.stopPropagation());
     }
     body.appendChild(tr);
   };
@@ -2499,6 +2504,88 @@ const GEOIP_KIND_LABELS = {
   unspecified: 'Unspecified address',
 };
 
+// Table-column lookups are cached by IP and limited to three concurrent MMDB
+// reads. A refreshed agent list therefore reuses results instead of reopening
+// the database every five seconds.
+const geoIPColumnCache = new Map();   // ip -> { state: 'loading'|'ready'|'error', location?, message? }
+const geoIPColumnPending = new Map();
+const geoIPColumnWaiters = [];
+let geoIPColumnActive = 0;
+let geoIPColumnGeneration = 0;
+
+function clearGeoIPColumnCache() {
+  geoIPColumnGeneration++;
+  geoIPColumnCache.clear();
+  geoIPColumnPending.clear();
+}
+
+function geoIPColumnShort(location) {
+  if (!location) return 'Unavailable';
+  if (location.kind && location.kind !== 'public') return GEOIP_KIND_LABELS[location.kind] || 'Special-use address';
+  if (!location.found) return 'Unknown';
+  const country = location.country || location.countryCode || '';
+  const place = location.city || location.region || '';
+  return [country, place].filter(Boolean).join(' · ') || 'Unknown';
+}
+
+function geoIPColumnCell(ip, remoteAddress) {
+  if (!isGeoIPAddress(ip)) return '<td class="geoip-location-cell" data-no-i18n>—</td>';
+  const entry = geoIPColumnCache.get(ip);
+  if (!entry) scheduleGeoIPColumn(ip);
+  const state = entry ? entry.state : 'loading';
+  let text = '…';
+  let raw = false;
+  if (state === 'error') text = 'Unavailable';
+  else if (state === 'ready') {
+    const location = entry.location;
+    if (location && location.kind && location.kind !== 'public') {
+      text = GEOIP_KIND_LABELS[location.kind] || 'Special-use address';
+    } else if (!location || !location.found) {
+      text = 'Unknown';
+    } else {
+      text = geoIPColumnShort(location);
+      raw = true;
+    }
+  }
+  const title = state === 'error' ? entry.message : (state === 'ready' ? geoIPColumnShort(entry.location) : 'Looking up IP location…');
+  const content = raw ? `<span data-no-i18n>${esc(text)}</span>` : esc(text);
+  return `<td class="geoip-location-cell"><button class="geoip-loc-btn" type="button" data-ip="${esc(ip)}"${raw ? ' data-no-i18n' : ''} title="${esc(title)}">${content}</button></td>`;
+}
+
+let geoIPColumnRenderQueued = false;
+function queueGeoIPColumnRender() {
+  if (geoIPColumnRenderQueued) return;
+  geoIPColumnRenderQueued = true;
+  const run = () => {
+    geoIPColumnRenderQueued = false;
+    renderTable();
+  };
+  if (typeof queueMicrotask === 'function') queueMicrotask(run);
+  else run();
+}
+
+function scheduleGeoIPColumn(ip) {
+  if (geoIPColumnCache.has(ip) || geoIPColumnPending.has(ip)) return;
+  const generation = geoIPColumnGeneration;
+  const promise = (async () => {
+    while (geoIPColumnActive >= 3) await new Promise(resolve => geoIPColumnWaiters.push(resolve));
+    geoIPColumnActive++;
+    try {
+      const location = await App().LookupIPLocation(ip);
+      if (generation === geoIPColumnGeneration) geoIPColumnCache.set(ip, { state: 'ready', location });
+    } catch (error) {
+      if (generation === geoIPColumnGeneration) geoIPColumnCache.set(ip, { state: 'error', message: geoIPErrorText(error) });
+    } finally {
+      geoIPColumnActive--;
+      const next = geoIPColumnWaiters.shift();
+      if (next) next();
+      if (generation === geoIPColumnGeneration) geoIPColumnPending.delete(ip);
+      queueGeoIPColumnRender();
+    }
+  })();
+  geoIPColumnPending.set(ip, promise);
+}
+
 // ipFromRemoteAddress extracts the target host from Sliver remoteAddress forms:
 // "1.2.3.4:443", "[2001:db8::1]:443", bare IPv6, and HTTP proxy beacon
 // "tcp(1.2.3.4:5678)->5.6.7.8".
@@ -2726,6 +2813,8 @@ async function geoIPChoose(state) {
     return;
   }
   if (geoIPState !== state || state.seq !== geoIPSequence) return;
+  clearGeoIPColumnCache();
+  if (typeof renderTable === 'function') renderTable();
   geoIPRetry(state);
 }
 
