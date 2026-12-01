@@ -1464,7 +1464,6 @@ Pivot / 隧道（仅限会话）：
 
   addTranslations({
     'IP Location': 'IP 归属地',
-    'IP location lookup': '查询 IP 归属地',
     'IP location result': 'IP 归属地查询结果',
     'Looking up location…': '正在查询归属地…',
     'Public address': '公网地址',

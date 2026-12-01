@@ -393,7 +393,7 @@ test('stale results cannot overwrite a closed or re-opened lookup', async () => 
   assert.ok(!html.includes('STALE'), 'stale response must be ignored');
 });
 
-test('table lookup button keeps the exact IP and preserves row double-click', async () => {
+test('table IP location column keeps the exact IP and preserves row double-click', async () => {
   const document = new FakeDocument();
   const body = new FakeElement(document, 'agents-body');
   document.register(body);
@@ -432,34 +432,12 @@ test('table lookup button keeps the exact IP and preserves row double-click', as
   vm.runInContext(renderSource, context, { filename: 'frontend/dist/main.js#renderTable' });
   vm.runInContext('renderTable()', context);
 
-  assert.ok(body.children[0].innerHTML.includes('geoip-lookup-btn'));
+  assert.equal(body.children[0].querySelector('.geoip-lookup-btn'), null, 'remote addresses no longer render an inline lookup button');
   assert.ok(body.children[0].innerHTML.includes('2001:db8::1'));
-  assert.equal(body.children[1].querySelector('.geoip-lookup-btn'), null, 'agents without a remote address have no lookup button');
   assert.ok(body.children[2].innerHTML.includes('203.0.113.7'), 'proxied HTTP beacons display the forwarded IP');
-  assert.equal(body.children[3].querySelector('.geoip-lookup-btn'), null, 'DNS n/a has no lookup entry');
   assert.ok(body.children[3].innerHTML.includes('n/a'));
-  assert.ok(body.children[4].innerHTML.includes('geoip-lookup-btn'), 'zoned link-local IPv6 has a lookup entry');
   assert.ok(body.children[4].innerHTML.includes('fe80::1%eth0'), 'the table keeps the scoped address intact');
 
-  let stopped = false;
-  body.children[0].querySelector('.geoip-lookup-btn').listeners.click({ stopPropagation: () => { stopped = true; } });
-  assert.equal(stopped, false, 'plain click must bubble so document menus close');
-  await tick();
-  assert.deepEqual(panels.map(panel => panel.id), ['_geoip']);
-  assert.equal(panels[0].title, 'IP Location');
-  assert.match(panels[0].markup, /2001:db8::1/);
-
-  body.children[2].querySelector('.geoip-lookup-btn').listeners.click({ stopPropagation: () => { stopped = true; } });
-  await tick();
-  assert.match(panels[1].markup, /203\.0\.113\.7/);
-
-  body.children[4].querySelector('.geoip-lookup-btn').listeners.click({ stopPropagation: () => { stopped = true; } });
-  await tick();
-  assert.match(panels[2].markup, /fe80::1%eth0/, 'the zoned address reaches the backend unchanged');
-
-  let dblStopped = false;
-  body.children[0].querySelector('.geoip-lookup-btn').listeners.dblclick({ stopPropagation: () => { dblStopped = true; } });
-  assert.equal(dblStopped, true, 'button double-click stays off the row');
   body.children[0].listeners.dblclick();
   assert.equal(interactions, 1, 'row double-click still opens the interaction console');
 

@@ -407,19 +407,9 @@ function renderTable() {
     if (isPrivileged(o) && !o.isDead) tr.classList.add('row-priv');
     const typeCls = kind === 'session' ? 'type-session' : 'type-beacon';
     const remoteIP = ipFromRemoteAddress(o.remoteAddress);
-    const lookup = isGeoIPAddress(remoteIP)
-      ? `<button class="geoip-lookup-btn" type="button" aria-label="IP location lookup" title="IP location lookup">⌕</button>`
-      : '';
-    tr.innerHTML = `<td class="${typeCls}">${kind.toUpperCase()}</td><td>${esc(o.name||o.id.slice(0,8))}</td><td>${esc(o.hostname)}</td>${userCell(o)}<td class="remote-cell"><span class="remote-ip">${esc(remoteIP || '-')}</span>${lookup}</td>${geoIPColumnCell(remoteIP, o.remoteAddress)}<td>${esc(o.os)}/${esc(o.arch)}</td><td>${o.pid}</td><td>${esc(o.transport)}</td><td>${esc(o.lastCheckin)}</td><td class="${o.isDead?'status-dead':'status-alive'}">${o.isDead?'DEAD':'ALIVE'}</td>`;
+    tr.innerHTML = `<td class="${typeCls}">${kind.toUpperCase()}</td><td>${esc(o.name||o.id.slice(0,8))}</td><td>${esc(o.hostname)}</td>${userCell(o)}<td class="remote-cell"><span class="remote-ip">${esc(remoteIP || '-')}</span></td>${geoIPColumnCell(remoteIP, o.remoteAddress)}<td>${esc(o.os)}/${esc(o.arch)}</td><td>${o.pid}</td><td>${esc(o.transport)}</td><td>${esc(o.lastCheckin)}</td><td class="${o.isDead?'status-dead':'status-alive'}">${o.isDead?'DEAD':'ALIVE'}</td>`;
     tr.addEventListener('dblclick', () => openInteract(kind, o));
     tr.addEventListener('contextmenu', e => showCtx(e, kind, o));
-    const lookupBtn = tr.querySelector('.geoip-lookup-btn');
-    if (lookupBtn) {
-      // A plain click must still bubble so document-level menus close normally;
-      // double-clicks stay on the button instead of opening the interaction console.
-      lookupBtn.addEventListener('click', () => openGeoIPLookup(o.remoteAddress));
-      lookupBtn.addEventListener('dblclick', e => e.stopPropagation());
-    }
     const locationBtn = tr.querySelector('.geoip-loc-btn');
     if (locationBtn) {
       locationBtn.addEventListener('click', () => openGeoIPLookup(o.remoteAddress));
