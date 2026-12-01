@@ -241,6 +241,11 @@ func (a *App) ListInstalledExtensions() ([]ExtCommandView, error) {
 	return convertExtCommandViewFromGUISlice(v0), v1
 }
 
+func (a *App) ListHTTPStaging() ([]HTTPStagingView, error) {
+	v0, v1 := a.App.ListHTTPStaging()
+	return convertHTTPStagingViewFromGUISlice(v0), v1
+}
+
 func (a *App) ListJobs() ([]JobView, error) {
 	v0, v1 := a.App.ListJobs()
 	return convertJobViewFromGUISlice(v0), v1
@@ -540,6 +545,10 @@ func (a *App) ChooseCertificatePair() (CertificatePairSelection, error) {
 	return CertificatePairSelection(selection), err
 }
 
+func (a *App) SetStagedBuilds(names []string) error {
+	return a.App.SetStagedBuilds(names)
+}
+
 func (a *App) StopJobs(ids []uint32) error {
 	return a.App.StopJobs(ids)
 }
@@ -798,6 +807,21 @@ func convertBuildViewFromGUISlice(v []gui.BuildView) []BuildView {
 	out := make([]BuildView, len(v))
 	for i := range v {
 		out[i] = convertBuildViewFromGUI(v[i])
+	}
+	return out
+}
+
+func convertHTTPStagingViewFromGUI(v gui.HTTPStagingView) HTTPStagingView {
+	return HTTPStagingView(v)
+}
+
+func convertHTTPStagingViewFromGUISlice(v []gui.HTTPStagingView) []HTTPStagingView {
+	if v == nil {
+		return nil
+	}
+	out := make([]HTTPStagingView, len(v))
+	for i := range v {
+		out[i] = convertHTTPStagingViewFromGUI(v[i])
 	}
 	return out
 }

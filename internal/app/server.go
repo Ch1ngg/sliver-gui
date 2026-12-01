@@ -2,7 +2,11 @@ package app
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,12 +88,15 @@ func (a *App) DeleteHost(hostID string) error {
 // ─── Build History ────────────────────────────────────────────────────────────
 
 type BuildView struct {
-	Name   string   `json:"name"`
-	GOOS   string   `json:"goos"`
-	GOARCH string   `json:"goarch"`
-	Format string   `json:"format"`
-	Debug  bool     `json:"debug"`
-	C2URLs []string `json:"c2Urls"`
+	Name       string   `json:"name"`
+	GOOS       string   `json:"goos"`
+	GOARCH     string   `json:"goarch"`
+	Format     string   `json:"format"`
+	Debug      bool     `json:"debug"`
+	Mode       string   `json:"mode"`
+	C2URLs     []string `json:"c2Urls"`
+	Staged     bool     `json:"staged"`
+	ResourceID uint64   `json:"resourceId"`
 }
 
 func (a *App) GetBuildHistory() ([]BuildView, error) {
@@ -107,14 +114,126 @@ func (a *App) GetBuildHistory() ([]BuildView, error) {
 		for _, c := range cfg.C2 {
 			urls = append(urls, c.URL)
 		}
+		mode := "session"
+		if cfg.IsBeacon {
+			mode = "beacon"
+		}
 		out = append(out, BuildView{
-			Name:   name,
-			GOOS:   cfg.GOOS,
-			GOARCH: cfg.GOARCH,
-			Format: requestFormatFromProto(cfg.Format),
-			Debug:  cfg.Debug,
-			C2URLs: urls,
+			Name:       name,
+			GOOS:       cfg.GOOS,
+			GOARCH:     cfg.GOARCH,
+			Format:     requestFormatFromProto(cfg.Format),
+			Debug:      cfg.Debug,
+			Mode:       mode,
+			C2URLs:     urls,
+			Staged:     resp.Staged[name],
+			ResourceID: buildResourceID(resp, name),
 		})
+	}
+	return out, nil
+}
+
+func buildResourceID(builds *clientpb.ImplantBuilds, name string) uint64 {
+	if resource := builds.ResourceIDs[name]; resource != nil {
+		return resource.Value
+	}
+	return 0
+}
+
+// HTTPStagingView describes one staged build and its downloadable first-stage URLs.
+// Error is scoped to this build so a missing ResourceID does not hide valid cards.
+type HTTPStagingView struct {
+	Name       string   `json:"name"`
+	ResourceID uint64   `json:"resourceId"`
+	URLs       []string `json:"urls"`
+	Error      string   `json:"error,omitempty"`
+}
+
+// SetStagedBuilds replaces the complete staging allowlist. In particular, an
+// empty selection is sent to the server so every previously staged build is cleared.
+func (a *App) SetStagedBuilds(names []string) error {
+	client, err := a.requireClient()
+	if err != nil {
+		return err
+	}
+	_, err = client.RPC.StageImplantBuild(a.ctx, &clientpb.ImplantStageReq{
+		Build: append([]string{}, names...),
+	})
+	return err
+}
+
+// ListHTTPStaging returns read-only staging cards using only active HTTP(S)
+// listener jobs. Any path reaches Sliver's stager handler; /stage keeps the URL
+// explicit while the numeric id query selects the staged ResourceID.
+func (a *App) ListHTTPStaging() ([]HTTPStagingView, error) {
+	client, err := a.requireClient()
+	if err != nil {
+		return nil, err
+	}
+	builds, err := client.RPC.ImplantBuilds(a.ctx, &commonpb.Empty{})
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := client.RPC.GetJobs(a.ctx, &commonpb.Empty{})
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, 0, len(builds.Configs))
+	for name := range builds.Configs {
+		if builds.Staged[name] {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+
+	out := make([]HTTPStagingView, 0, len(names))
+	for _, name := range names {
+		card := HTTPStagingView{
+			Name:       name,
+			ResourceID: buildResourceID(builds, name),
+			URLs:       make([]string, 0),
+		}
+		if card.ResourceID == 0 {
+			card.Error = fmt.Sprintf("staged build %q has no ResourceID", name)
+			out = append(out, card)
+			continue
+		}
+
+		for _, job := range jobs.Active {
+			if job == nil || job.Port == 0 {
+				continue
+			}
+			scheme := strings.ToLower(strings.TrimSpace(job.Name))
+			if scheme != "http" && scheme != "https" {
+				continue
+			}
+
+			hosts := make([]string, 0, len(job.Domains))
+			for _, domain := range job.Domains {
+				if host := strings.TrimSpace(domain); host != "" {
+					hosts = append(hosts, host)
+				}
+			}
+			if len(hosts) == 0 {
+				if host := strings.TrimSpace(client.Config.LHost); host != "" {
+					hosts = append(hosts, host)
+				}
+			}
+			for _, host := range hosts {
+				stagingURL := url.URL{
+					Scheme: scheme,
+					Host:   net.JoinHostPort(host, strconv.FormatUint(uint64(job.Port), 10)),
+					Path:   "/stage",
+				}
+				query := url.Values{}
+				query.Set("id", strconv.FormatUint(card.ResourceID, 10))
+				stagingURL.RawQuery = query.Encode()
+				card.URLs = append(card.URLs, stagingURL.String())
+			}
+		}
+		sort.Strings(card.URLs)
+		out = append(out, card)
 	}
 	return out, nil
 }

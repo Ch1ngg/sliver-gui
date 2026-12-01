@@ -56,12 +56,22 @@ type BeaconView struct {
 }
 
 type BuildView struct {
-	Name   string   `json:"name"`
-	GOOS   string   `json:"goos"`
-	GOARCH string   `json:"goarch"`
-	Format string   `json:"format"`
-	Debug  bool     `json:"debug"`
-	C2URLs []string `json:"c2Urls"`
+	Name       string   `json:"name"`
+	GOOS       string   `json:"goos"`
+	GOARCH     string   `json:"goarch"`
+	Format     string   `json:"format"`
+	Debug      bool     `json:"debug"`
+	Mode       string   `json:"mode"`
+	C2URLs     []string `json:"c2Urls"`
+	Staged     bool     `json:"staged"`
+	ResourceID uint64   `json:"resourceId"`
+}
+
+type HTTPStagingView struct {
+	Name       string   `json:"name"`
+	ResourceID uint64   `json:"resourceId"`
+	URLs       []string `json:"urls"`
+	Error      string   `json:"error,omitempty"`
 }
 
 type BuilderView struct {

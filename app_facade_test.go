@@ -41,6 +41,8 @@ func TestAppFacadeUsesMainDTOs(t *testing.T) {
 		{name: "StartListener", in: []reflect.Type{reflect.TypeOf(ListenerRequest{})}, out: []reflect.Type{reflect.TypeOf(StartListenerResult{}), reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "ChooseCertificatePair", out: []reflect.Type{reflect.TypeOf(CertificatePairSelection{}), reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "GetWebsite", in: []reflect.Type{reflect.TypeOf("")}, out: []reflect.Type{reflect.TypeOf(WebsiteDetail{}), reflect.TypeOf((*error)(nil)).Elem()}},
+		{name: "SetStagedBuilds", in: []reflect.Type{reflect.TypeOf([]string{})}, out: []reflect.Type{reflect.TypeOf((*error)(nil)).Elem()}},
+		{name: "ListHTTPStaging", out: []reflect.Type{reflect.TypeOf([]HTTPStagingView{}), reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "StopJobs", in: []reflect.Type{reflect.TypeOf([]uint32{})}, out: []reflect.Type{reflect.TypeOf((*error)(nil)).Elem()}},
 		{name: "ListScripts", out: []reflect.Type{reflect.TypeOf([]ScriptInfo{})}},
 		{name: "ArmoryList", out: []reflect.Type{reflect.TypeOf([]ArmoryPackage{}), reflect.TypeOf((*error)(nil)).Elem()}},
@@ -122,6 +124,24 @@ func TestConvertWebsiteDetailFromGUI(t *testing.T) {
 	}
 }
 
+func TestConvertHTTPStagingViewFromGUI(t *testing.T) {
+	input := []gui.HTTPStagingView{{
+		Name:       "staged-build",
+		ResourceID: 42,
+		URLs:       []string{"https://stage.example:443/stage?id=42"},
+		Error:      "",
+	}}
+	want := []HTTPStagingView{{
+		Name:       "staged-build",
+		ResourceID: 42,
+		URLs:       []string{"https://stage.example:443/stage?id=42"},
+		Error:      "",
+	}}
+	if got := convertHTTPStagingViewFromGUISlice(input); !reflect.DeepEqual(got, want) {
+		t.Fatalf("convertHTTPStagingViewFromGUISlice() = %#v, want %#v", got, want)
+	}
+}
+
 func TestAppFacadeExcludesInternalAppDTOs(t *testing.T) {
 	appType := reflect.TypeOf(NewApp())
 	for i := range appType.NumMethod() {
@@ -162,6 +182,11 @@ func TestListenerDTOsHaveIdenticalJSONFields(t *testing.T) {
 	assertGenerateJSONShape(t, reflect.TypeOf(ListenerRequest{}), reflect.TypeOf(gui.ListenerRequest{}))
 	assertGenerateJSONShape(t, reflect.TypeOf(JobView{}), reflect.TypeOf(gui.JobView{}))
 	assertGenerateJSONShape(t, reflect.TypeOf(CertificatePairSelection{}), reflect.TypeOf(gui.CertificatePairSelection{}))
+}
+
+func TestBuildAndHTTPStagingDTOsHaveIdenticalJSONFields(t *testing.T) {
+	assertGenerateJSONShape(t, reflect.TypeOf(BuildView{}), reflect.TypeOf(gui.BuildView{}))
+	assertGenerateJSONShape(t, reflect.TypeOf(HTTPStagingView{}), reflect.TypeOf(gui.HTTPStagingView{}))
 }
 
 func TestGenerateRequestDTOsHaveIdenticalJSONFields(t *testing.T) {
