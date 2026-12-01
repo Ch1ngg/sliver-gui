@@ -197,6 +197,7 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
     copyResource: document.querySelector('[data-bld-action="copy-resource-id"]').textContent,
     copyCommand: document.querySelector('[data-bld-action="copy-command"]').textContent,
     commandLabel: document.querySelector('.bld-command>span').textContent,
+    guidance: [...document.querySelectorAll('.bld-format-guidance')].map(node => node.textContent).join(' '),
     resourceError: document.querySelector('.bld-card-error').textContent,
     fallback: SliverI18n.translate('First stage'),
     copyFailure: SliverI18n.translate('Copy failed: denied'),
@@ -212,6 +213,8 @@ test('Chromium mock renders desktop, narrow and Chinese staging workbench withou
   assert.equal(chinese.copyResource, '复制 ResourceID');
   assert.equal(chinese.copyCommand, '复制命令');
   assert.equal(chinese.commandLabel, 'PowerShell：下载并运行');
+  assert.match(chinese.guidance, /生成的命令会下载此构建并在目标主机上运行/);
+  assert.match(chinese.guidance, /使用生成的加载器命令或兼容的 loader/);
   assert.equal(chinese.resourceError, 'Staging 构建 "broken" 没有 ResourceID');
   assert.equal(chinese.fallback, '第一阶段载荷');
   assert.equal(chinese.copyFailure, '复制失败：denied');

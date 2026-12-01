@@ -183,7 +183,7 @@ test('classic script order, main delegation, responsive styles, Generate guidanc
   const generate = fs.readFileSync(path.resolve(__dirname, '../dist/generate.js'), 'utf8');
   assert.match(generate, /HTTP C2 build created\. Open Builds/); assert.match(generate, /data-gen-open-builds/);
   const i18n = fs.readFileSync(path.resolve(__dirname, '../dist/i18n.js'), 'utf8');
-  for (const phrase of ['构建与 HTTP Staging', '全量替换', '应用空集合', '第一阶段载荷', '不是 C2 端点', '没有活动的 HTTP(S) 监听器', 'MSF stager', '配置 HTTP Staging']) assert.ok(i18n.includes(phrase), phrase);
+  for (const phrase of ['构建与 HTTP Staging', '全量替换', '应用空集合', '第一阶段载荷', '不是 C2 端点', '没有活动的 HTTP(S) 监听器', '生成的加载器命令', '生成的命令会下载此构建', '配置 HTTP Staging']) assert.ok(i18n.includes(phrase), phrase);
 });
 
 test('download names and OS/format-specific first-stage commands are actionable and shell-quoted', () => {
