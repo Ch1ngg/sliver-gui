@@ -307,3 +307,47 @@ test('successful HTTP C2 generation offers Builds staging handoff while mTLS doe
   assert.doesNotMatch(current.ids['gen-result'].innerHTML, /HTTP C2 build created/);
   assert.equal(current.ids['gen-result'].stagingButton, undefined);
 });
+
+test('HTTP C2 profile selector loads profiles, defaults and submits the chosen profile', async t => {
+  const saved = [];
+  const app = {
+    GetCompilerInfo: async () => info,
+    ListenerC2Options: async () => [],
+    ListHTTPC2Profiles: async () => [{ name: 'web' }, { name: 'default' }],
+    ListImplantProfiles: async () => [],
+    SaveImplantProfile: async request => { saved.push(request); },
+  };
+  const harness = installHarness(t, app);
+  await GenerateUI.open();
+  let current = harness.current();
+  assert.equal(current.elements.httpC2Profile.value, 'default');
+  assert.deepEqual(current.elements.httpC2Profile.options.map(option => option.value), ['default', 'web']);
+  current.elements.profileName.value = 'profile-with-c2';
+  current.elements.httpC2Profile.value = 'web';
+  current.form.listeners.input({ target: current.elements.httpC2Profile });
+  await current.ids['gen-save'].listeners.click();
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].httpC2Profile, 'web');
+
+  app.ListHTTPC2Profiles = async () => [{ name: 'web' }];
+  await GenerateUI.open();
+  current = harness.current();
+  assert.equal(current.elements.httpC2Profile.value, 'web');
+});
+
+test('late HTTP C2 profile results cannot modify a closed Generate panel', async t => {
+  const profiles = deferred();
+  const app = {
+    GetCompilerInfo: async () => info,
+    ListenerC2Options: async () => [],
+    ListHTTPC2Profiles: () => profiles.promise,
+  };
+  const harness = installHarness(t, app);
+  const opened = GenerateUI.open();
+  const closedPanel = harness.current();
+  harness.switchPanel();
+  profiles.resolve([{ name: 'late-profile' }]);
+  await opened;
+  await Promise.resolve();
+  assert.equal(closedPanel.elements.httpC2Profile.value, '');
+});

@@ -155,6 +155,9 @@ var dialogTranslations = map[string]string{
 	"Select GeoIP database (.mmdb)":           "选择 GeoIP 数据库（.mmdb）",
 	"MaxMind database (*.mmdb)":               "MaxMind 数据库（*.mmdb）",
 	"Save encoded shellcode":                  "保存编码后的 shellcode",
+	"Save HTTP C2 profile JSON":               "保存 HTTP C2 配置 JSON",
+	"HTTP C2 Profile (*.json)":                "HTTP C2 配置（*.json）",
+	"Select HTTP C2 profile JSON":             "选择 HTTP C2 配置 JSON",
 }
 
 func (a *App) dialogText(en string) string {
