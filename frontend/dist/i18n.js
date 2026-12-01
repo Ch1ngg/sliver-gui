@@ -290,7 +290,7 @@ Pivot / 隧道（仅限会话）：
   regenerate <name>        重新下载以前的构建
   profiles                 列出植入体配置
   websites [rm <name>]     列出 / 删除托管网站
-  canaries                 列出 DNS 金丝雀（触发器）
+  canaries                 列出 DNS 预警域名（诱饵标记）
   stager <host> <port> <profile>   启动 TCP stager 监听器
   use <id-prefix>          与会话/信标交互
   c2profiles               列出 HTTP C2 配置
@@ -452,7 +452,9 @@ Pivot / 隧道（仅限会话）：
     'Exported symbols': '导出符号',
     'Comma-separated; shared libraries and archives only.': '使用逗号分隔；仅适用于共享库和归档。',
     'HTTP C2 profile': 'HTTP C2 配置',
-    'Canary domains': '金丝雀域名',
+    'Canary domains': '预警域名（诱饵）',
+    'Canary domains (tripwires)': '预警域名（诱饵）',
+    'Domains embedded as detection tripwires; they do not receive C2 traffic.': '嵌入植入体作为检测标记的域名；不会用于 C2 通信。',
     'One domain per line or comma-separated.': '每行一个域名，或使用逗号分隔。',
     'WireGuard peer IP': 'WireGuard 对等 IP',
     'Assigned automatically': '自动分配',
@@ -747,8 +749,8 @@ Pivot / 隧道（仅限会话）：
     'DNS transport': 'DNS 传输',
     'Authoritative domains': '权威域名',
     'Separate multiple authoritative domains with commas or spaces. Trailing dots are added by the backend.': '使用逗号或空格分隔多个权威域名，后端会添加末尾点。',
-    'DNS canaries': 'DNS 金丝雀',
-    'Enable DNS canary behavior for this listener.': '为此监听器启用 DNS 金丝雀行为。',
+    'DNS canaries': 'DNS 预警域名',
+    'Enable DNS canary behavior for this listener.': '启用 DNS 预警域名检测：植入体中的诱饵域名被解析时记录告警。',
     'Enforce OTP': '强制 OTP',
     'Require one-time-password authentication for new implants.': '要求新植入体使用一次性密码进行身份验证。',
     'HTTP transport': 'HTTP 传输',
@@ -1128,7 +1130,7 @@ Pivot / 隧道（仅限会话）：
     'usage: creds get <id>': '用法：creds get <id>',
     'no credentials stored': '没有已保存的凭据',
     'usage: regenerate <build-name>': '用法：regenerate <build-name>',
-    'no canaries': '没有金丝雀',
+    'no canaries': '没有预警域名',
     'usage: stager <host> <port> <profile>': '用法：stager <host> <port> <profile>',
     'Pin to console': '固定到控制台',
     '📌 Pin to console': '📌 固定到控制台',
