@@ -114,7 +114,7 @@ test('Chromium mock renders IP location desktop, narrow, Chinese, private and mi
     window.__geo = {
       calls: [],
       status: { configured: true, available: true, source: 'saved', path: '/data/GeoLite2-City.mmdb', databaseType: 'GeoLite2-City', buildTime: '2026-11-01T00:00:00Z' },
-      location: { ip: '203.0.113.5', kind: 'public', found: true, country: 'United States', countryCode: 'US', region: 'California', regionCode: 'CA', city: 'Los Angeles', latitude: 34.05, longitude: -118.24, timeZone: 'America/Los_Angeles' },
+      location: { ip: '203.0.113.5', kind: 'public', found: true, country: 'United States', countryCode: 'US', region: 'California', regionCode: 'CA', city: 'Los Angeles', latitude: 34.05, longitude: -118.24, timezone: 'America/Los_Angeles' },
       lookupError: null,
       chooseError: null,
     };
@@ -133,19 +133,15 @@ test('Chromium mock renders IP location desktop, narrow, Chinese, private and mi
     });
     window.toast = (type, message) => window.__geo.calls.push(['toast', type, message]);
     window.esc = s => s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    window.openViewPanel = (id, title, markup) => {
-      document.getElementById('modal-title').textContent = title;
-      document.querySelector('.modal').className = 'modal' + (id === '_geoip' ? ' geoip-modal' : '');
-      const body = document.getElementById('modal-body');
-      body.className = 'modal-body' + (id === '_geoip' ? ' geoip-modal-body' : '');
-      body.innerHTML = markup;
-      document.getElementById('modal-overlay').classList.remove('hidden');
-    };
   })()`);
   const mainSource = fs.readFileSync(path.resolve(__dirname, '../dist/main.js'), 'utf8');
   const start = mainSource.indexOf('// ── IP location lookup');
   const end = mainSource.indexOf('// ── End of IP location lookup');
+  const panelStart = mainSource.indexOf('function openViewPanel(');
+  const panelEnd = mainSource.indexOf('function hideModal()');
   assert.ok(start > 0 && end > start, 'geoip UI block must be present in main.js');
+  assert.ok(panelStart > 0 && panelEnd > panelStart, 'openViewPanel must be present in main.js');
+  await cdp.evaluate(mainSource.slice(panelStart, panelEnd));   // real modal class path
   await cdp.evaluate(fs.readFileSync(path.resolve(__dirname, '../dist/i18n.js'), 'utf8'));
   await cdp.evaluate(mainSource.slice(start, end));
   await cdp.evaluate('openGeoIPLookup("203.0.113.5:443")');
@@ -160,6 +156,8 @@ test('Chromium mock renders IP location desktop, narrow, Chinese, private and mi
       text: content.textContent,
       columns: getComputedStyle(content.querySelector('.geoip-grid')).gridTemplateColumns.split(' ').length,
       buttons: [...content.querySelectorAll('button')].map(node => node.textContent),
+      modalClass: document.querySelector('.modal').className,
+      bodyClass: document.getElementById('modal-body').className,
       fits: modal.left >= 0 && modal.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth,
       calls: window.__geo.calls,
     };
@@ -175,6 +173,8 @@ test('Chromium mock renders IP location desktop, narrow, Chinese, private and mi
   assert.equal(desktop.columns, 2);
   assert.deepEqual(desktop.buttons, ['Retry', 'Change database']);
   assert.equal(desktop.fits, true);
+  assert.match(desktop.modalClass, /geoip-modal/);
+  assert.match(desktop.bodyClass, /geoip-modal-body/);
   assert.deepEqual(desktop.calls, ['status', ['lookup', '203.0.113.5']]);
 
   // Missing coordinates must render the unknown label, not 0,0.

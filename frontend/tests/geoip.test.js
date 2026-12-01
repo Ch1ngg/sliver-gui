@@ -122,18 +122,27 @@ function location(overrides = {}) {
     ip: '203.0.113.9', kind: 'public', found: true,
     country: 'United States', countryCode: 'US', region: 'California', regionCode: 'CA',
     city: 'Los Angeles', latitude: 34.0522, longitude: -118.2437,
-    timeZone: 'America/Los_Angeles', ...overrides,
+    timezone: 'America/Los_Angeles', ...overrides,
   };
 }
 
-test('remote addresses keep the exact IP for IPv4 and bracketed IPv6', async () => {
+test('remote addresses keep the exact IP for IPv4, IPv6, host:port and proxied HTTP beacons', async () => {
   const h = createHarness({});
   assert.equal(h.run("ipFromRemoteAddress('203.0.113.9:443')"), '203.0.113.9');
   assert.equal(h.run("ipFromRemoteAddress('[2001:db8::1]:8443')"), '2001:db8::1');
   assert.equal(h.run("ipFromRemoteAddress('2001:db8::1')"), '2001:db8::1');
   assert.equal(h.run("ipFromRemoteAddress('198.51.100.7')"), '198.51.100.7');
+  assert.equal(h.run("ipFromRemoteAddress('tcp(10.0.0.4:5678)->203.0.113.7')"), '203.0.113.7');
+  assert.equal(h.run("ipFromRemoteAddress('tcp([2001:db8::1]:443)->[2001:db8::2]:8443')"), '2001:db8::2');
+  assert.equal(h.run("ipFromRemoteAddress('tcp(10.0.0.4:5678)->2001:db8::2')"), '2001:db8::2');
   assert.equal(h.run("ipFromRemoteAddress('')"), '');
   assert.equal(h.run("ipFromRemoteAddress('   ')"), '');
+  assert.equal(h.run("ipFromRemoteAddress('n/a')"), 'n/a');
+  assert.equal(h.run("isGeoIPAddress('n/a')"), false);
+  assert.equal(h.run("isGeoIPAddress('host.example:443')"), false);
+  assert.equal(h.run("isGeoIPAddress('203.0.113.7')"), true);
+  assert.equal(h.run("isGeoIPAddress('2001:db8::1')"), true);
+  assert.equal(h.run("isGeoIPAddress('::ffff:192.0.2.1')"), true);
 });
 
 test('public lookup renders country, codes, coordinates and timezone with escaped values', async () => {
@@ -157,6 +166,7 @@ test('public lookup renders country, codes, coordinates and timezone with escape
   assert.match(html, /Los Angeles|&lt;img/);
   assert.match(html, /34\.0522, -118\.2437/);
   assert.match(html, /America\/Los_Angeles/);
+  assert.match(html, /Time zone<\/span><span class="geoip-value geoip-mono">America\/Los_Angeles/, 'timezone uses the real DTO field');
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'city name must be HTML-escaped');
   assert.ok(!html.includes('<img src=x'), 'city name must not inject markup');
   assert.ok(h.document.getElementById('geoip-choose-btn'), 'configured database offers Change database');
@@ -198,6 +208,31 @@ test('missing database shows download and choose guidance', async () => {
   assert.match(html, /\.mmdb/);
   assert.ok(h.document.getElementById('geoip-choose-btn'));
   assert.equal(h.document.getElementById('geoip-choose-btn').textContent, 'Choose database');
+});
+
+test('corrupt configuration still shows the actionable diagnosis alongside setup guidance', async () => {
+  const diagnosis = 'GeoIP configuration could not be read: parse /home/operator/.sliver-gui/geoip.json: unexpected end of JSON input. Remove or fix /home/operator/.sliver-gui/geoip.json, then choose the database again.';
+  const app = {
+    GeoIPStatus: async () => ({ configured: false, available: false, source: 'none', error: diagnosis }),
+    LookupIPLocation: async () => { throw new Error(diagnosis); },
+  };
+  const h = createHarness(app);
+  h.run("openGeoIPLookup('203.0.113.9:443')");
+  await tick();
+  const html = h.content().innerHTML;
+  assert.match(html, /GeoIP configuration could not be read/);
+  assert.match(html, /Remove or fix/);
+  assert.match(html, /role="alert"/);
+  assert.match(html, /GeoLite2 City/);
+  assert.equal(h.document.getElementById('geoip-choose-btn').textContent, 'Choose database');
+});
+
+test('DNS n/a remote addresses have no lookup entry and toast invalid on direct open', async () => {
+  const h = createHarness({});
+  assert.equal(h.run("ipFromRemoteAddress('n/a')"), 'n/a');
+  h.run("openGeoIPLookup('n/a')");
+  assert.deepEqual(h.toasts, [['err', 'Invalid IP address.']]);
+  assert.equal(h.document.getElementById('geoip-content'), null, 'no modal is opened for a non-IP address');
 });
 
 test('broken database surfaces the backend diagnosis with both actions', async () => {
@@ -324,6 +359,8 @@ test('table lookup button keeps the exact IP and preserves row double-click', as
     visibleAgentNodes: () => [
       { kind: 'session', obj: rowObj },
       { kind: 'session', obj: { ...rowObj, id: 'a2', remoteAddress: '' } },
+      { kind: 'beacon', obj: { ...rowObj, id: 'a3', remoteAddress: 'tcp(10.0.0.4:5678)->203.0.113.7' } },
+      { kind: 'session', obj: { ...rowObj, id: 'a4', remoteAddress: 'n/a', transport: 'dns' } },
     ],
     userCell: () => '<td></td>',
     isPrivileged: () => false,
@@ -341,15 +378,25 @@ test('table lookup button keeps the exact IP and preserves row double-click', as
   assert.ok(body.children[0].innerHTML.includes('geoip-lookup-btn'));
   assert.ok(body.children[0].innerHTML.includes('2001:db8::1'));
   assert.equal(body.children[1].querySelector('.geoip-lookup-btn'), null, 'agents without a remote address have no lookup button');
+  assert.ok(body.children[2].innerHTML.includes('203.0.113.7'), 'proxied HTTP beacons display the forwarded IP');
+  assert.equal(body.children[3].querySelector('.geoip-lookup-btn'), null, 'DNS n/a has no lookup entry');
+  assert.ok(body.children[3].innerHTML.includes('n/a'));
 
   let stopped = false;
   body.children[0].querySelector('.geoip-lookup-btn').listeners.click({ stopPropagation: () => { stopped = true; } });
-  assert.equal(stopped, true, 'button click must not bubble to the row');
+  assert.equal(stopped, false, 'plain click must bubble so document menus close');
   await tick();
   assert.deepEqual(panels.map(panel => panel.id), ['_geoip']);
   assert.equal(panels[0].title, 'IP Location');
   assert.match(panels[0].markup, /2001:db8::1/);
 
+  body.children[2].querySelector('.geoip-lookup-btn').listeners.click({ stopPropagation: () => { stopped = true; } });
+  await tick();
+  assert.match(panels[1].markup, /203\.0\.113\.7/);
+
+  let dblStopped = false;
+  body.children[0].querySelector('.geoip-lookup-btn').listeners.dblclick({ stopPropagation: () => { dblStopped = true; } });
+  assert.equal(dblStopped, true, 'button double-click stays off the row');
   body.children[0].listeners.dblclick();
   assert.equal(interactions, 1, 'row double-click still opens the interaction console');
 });

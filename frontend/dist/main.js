@@ -407,7 +407,7 @@ function renderTable() {
     if (isPrivileged(o) && !o.isDead) tr.classList.add('row-priv');
     const typeCls = kind === 'session' ? 'type-session' : 'type-beacon';
     const remoteIP = ipFromRemoteAddress(o.remoteAddress);
-    const lookup = remoteIP
+    const lookup = isGeoIPAddress(remoteIP)
       ? `<button class="geoip-lookup-btn" type="button" aria-label="IP location lookup" title="IP location lookup">⌕</button>`
       : '';
     tr.innerHTML = `<td class="${typeCls}">${kind.toUpperCase()}</td><td>${esc(o.name||o.id.slice(0,8))}</td><td>${esc(o.hostname)}</td>${userCell(o)}<td class="remote-cell"><span class="remote-ip">${esc(remoteIP || '-')}</span>${lookup}</td><td>${esc(o.os)}/${esc(o.arch)}</td><td>${o.pid}</td><td>${esc(o.transport)}</td><td>${esc(o.lastCheckin)}</td><td class="${o.isDead?'status-dead':'status-alive'}">${o.isDead?'DEAD':'ALIVE'}</td>`;
@@ -415,8 +415,9 @@ function renderTable() {
     tr.addEventListener('contextmenu', e => showCtx(e, kind, o));
     const lookupBtn = tr.querySelector('.geoip-lookup-btn');
     if (lookupBtn) {
-      // Opening the lookup must not interfere with row double-click interaction.
-      lookupBtn.addEventListener('click', e => { e.stopPropagation(); openGeoIPLookup(o.remoteAddress); });
+      // A plain click must still bubble so document-level menus close normally;
+      // double-clicks stay on the button instead of opening the interaction console.
+      lookupBtn.addEventListener('click', () => openGeoIPLookup(o.remoteAddress));
       lookupBtn.addEventListener('dblclick', e => e.stopPropagation());
     }
     body.appendChild(tr);
@@ -2498,16 +2499,44 @@ const GEOIP_KIND_LABELS = {
   unspecified: 'Unspecified address',
 };
 
-// ipFromRemoteAddress splits host:port without mangling bare IPv6 addresses.
+// ipFromRemoteAddress extracts the target host from Sliver remoteAddress forms:
+// "1.2.3.4:443", "[2001:db8::1]:443", bare IPv6, and HTTP proxy beacon
+// "tcp(1.2.3.4:5678)->5.6.7.8".
 function ipFromRemoteAddress(remoteAddress) {
-  const raw = String(remoteAddress == null ? '' : remoteAddress).trim();
-  if (!raw) return '';
-  if (raw.startsWith('[')) {
-    const end = raw.indexOf(']');
-    if (end > 1) return raw.slice(1, end);
+  let address = String(remoteAddress == null ? '' : remoteAddress).trim();
+  if (!address) return '';
+  const proxied = /^tcp\([^)]*\)->(.+)$/.exec(address);
+  if (proxied) address = proxied[1].trim();
+  if (!address) return '';
+  if (address.startsWith('[')) {
+    const end = address.indexOf(']');
+    if (end > 1) return address.slice(1, end);
   }
-  if ((raw.match(/:/g) || []).length === 1) return raw.split(':')[0];
-  return raw;
+  if ((address.match(/:/g) || []).length === 1) return address.split(':')[0];
+  return address;
+}
+
+const GEOIP_IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+// isGeoIPAddress distinguishes real IPv4/IPv6 addresses from DNS "n/a" or hostnames
+// so the lookup entry point is only offered for addresses the backend can parse.
+function isGeoIPAddress(value) {
+  if (!value) return false;
+  if (GEOIP_IPV4.test(value)) return true;
+  if (!value.includes(':')) return false;
+  let text = value;
+  const lastColon = text.lastIndexOf(':');
+  if (text.slice(lastColon + 1).includes('.')) {
+    if (!GEOIP_IPV4.test(text.slice(lastColon + 1))) return false;
+    text = `${text.slice(0, lastColon + 1)}0:0`;
+  }
+  if (!/^[0-9a-fA-F:.]+$/.test(text)) return false;
+  const halves = text.split('::');
+  if (halves.length > 2) return false;
+  const groups = part => part ? part.split(':') : [];
+  const all = [...groups(halves[0]), ...groups(halves[1] || '')];
+  if (!all.every(group => /^[0-9a-fA-F]{1,4}$/.test(group))) return false;
+  return halves.length === 1 ? all.length === 8 : all.length < 8;
 }
 
 function geoIPErrorText(err) {
@@ -2578,7 +2607,7 @@ function geoIPPublicMarkup(location) {
     ${geoIPRow('Region code', geoIPValue(location.regionCode), true)}
     ${geoIPRow('City', geoIPValue(location.city))}
     ${geoIPRow('Coordinates', geoIPCoordinates(location), true)}
-    ${geoIPRow('Time zone', geoIPValue(location.timeZone), true)}
+    ${geoIPRow('Time zone', geoIPValue(location.timezone), true)}
   </div>`;
 }
 
@@ -2595,7 +2624,7 @@ function geoIPMarkup(state, status, location, error) {
 
   if (error) {
     const message = (status && status.error) || error;
-    if (status == null || !unconfigured) html += `<div class="geoip-alert" role="alert">${esc(message)}</div>`;
+    if (status == null || status.error || !unconfigured) html += `<div class="geoip-alert" role="alert">${esc(message)}</div>`;
     if (!available) {
       html += `<p class="geoip-hint">GeoIP lookups use a local MaxMind database. Download GeoLite2 City or DB-IP City Lite, then choose its .mmdb file.</p>`;
     }
@@ -2693,6 +2722,10 @@ function openGeoIPLookup(remoteAddress) {
   const ip = ipFromRemoteAddress(remoteAddress);
   if (!ip) {
     toast('err', 'No remote address for this agent.');
+    return;
+  }
+  if (!isGeoIPAddress(ip)) {
+    toast('err', 'Invalid IP address.');
     return;
   }
   const state = { seq: ++geoIPSequence, ip };
