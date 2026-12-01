@@ -264,7 +264,8 @@ document.getElementById('disconnect-btn').addEventListener('click', async () => 
   pivotTree = [];
   activeInteractId = null;
   allSessions = []; allBeacons = [];
-  selectedConfigPath = null; cancelReconnect();
+  cancelReconnect();
+  selectConfig(lastConfigPath || document.getElementById('manual-cfg-path').value.trim() || null);
 });
 
 // ── Event Stream ───────────────────────────────────────────────────────────
