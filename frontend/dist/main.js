@@ -406,10 +406,19 @@ function renderTable() {
     const tr = document.createElement('tr'); tr.dataset.id = o.id; tr.dataset.kind = kind;
     if (isPrivileged(o) && !o.isDead) tr.classList.add('row-priv');
     const typeCls = kind === 'session' ? 'type-session' : 'type-beacon';
-    const remoteIP = o.remoteAddress ? o.remoteAddress.split(':')[0] : '-';
-    tr.innerHTML = `<td class="${typeCls}">${kind.toUpperCase()}</td><td>${esc(o.name||o.id.slice(0,8))}</td><td>${esc(o.hostname)}</td>${userCell(o)}<td>${esc(remoteIP)}</td><td>${esc(o.os)}/${esc(o.arch)}</td><td>${o.pid}</td><td>${esc(o.transport)}</td><td>${esc(o.lastCheckin)}</td><td class="${o.isDead?'status-dead':'status-alive'}">${o.isDead?'DEAD':'ALIVE'}</td>`;
+    const remoteIP = ipFromRemoteAddress(o.remoteAddress);
+    const lookup = remoteIP
+      ? `<button class="geoip-lookup-btn" type="button" aria-label="IP location lookup" title="IP location lookup">⌕</button>`
+      : '';
+    tr.innerHTML = `<td class="${typeCls}">${kind.toUpperCase()}</td><td>${esc(o.name||o.id.slice(0,8))}</td><td>${esc(o.hostname)}</td>${userCell(o)}<td class="remote-cell"><span class="remote-ip">${esc(remoteIP || '-')}</span>${lookup}</td><td>${esc(o.os)}/${esc(o.arch)}</td><td>${o.pid}</td><td>${esc(o.transport)}</td><td>${esc(o.lastCheckin)}</td><td class="${o.isDead?'status-dead':'status-alive'}">${o.isDead?'DEAD':'ALIVE'}</td>`;
     tr.addEventListener('dblclick', () => openInteract(kind, o));
     tr.addEventListener('contextmenu', e => showCtx(e, kind, o));
+    const lookupBtn = tr.querySelector('.geoip-lookup-btn');
+    if (lookupBtn) {
+      // Opening the lookup must not interfere with row double-click interaction.
+      lookupBtn.addEventListener('click', e => { e.stopPropagation(); openGeoIPLookup(o.remoteAddress); });
+      lookupBtn.addEventListener('dblclick', e => e.stopPropagation());
+    }
     body.appendChild(tr);
   };
   visibleAgentNodes().forEach(({ kind, obj }) => row(obj, kind));
@@ -2103,17 +2112,19 @@ document.querySelectorAll('.tb-btn[data-view]').forEach(btn => {
 function openViewPanel(id, title, content) {
   document.getElementById('modal-title').textContent = title;
   const body = document.getElementById('modal-body');
-  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'builds-modal-body', 'scripts-modal-body', 'file-reader-body');
+  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'builds-modal-body', 'scripts-modal-body', 'file-reader-body', 'geoip-modal-body');
   const modal = document.querySelector('.modal');
   modal.classList.toggle('lis-modal', id === '_listeners');
   modal.classList.toggle('web-modal', id === '_websites');
   modal.classList.toggle('builds-modal', id === '_builds');
   modal.classList.toggle('scripts-modal', id === 'scripts');
   modal.classList.toggle('file-reader-modal', id === '_file_reader');
+  modal.classList.toggle('geoip-modal', id === '_geoip');
+  body.classList.toggle('geoip-modal-body', id === '_geoip');
   body.innerHTML = content;
   document.getElementById('modal-overlay').classList.remove('hidden');
 }
-function hideModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
+function hideModal() { document.getElementById('modal-overlay').classList.add('hidden'); geoIPDismiss(); }
 document.getElementById('modal-close').addEventListener('click', hideModal);
 
 // ── Script Manager Panel (Cobalt Strike-style lateral movement / privesc / persistence) ──
@@ -2469,6 +2480,235 @@ function pinScripts() {
 }
 document.getElementById('modal-overlay').addEventListener('click', e => { if (e.target.id === 'modal-overlay') hideModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.ui-dialog-overlay')) hideModal(); });
+
+// ── IP location lookup ─────────────────────────────────────────────────────
+// Reads the Task 1 offline GeoIP APIs (GeoIPStatus / LookupIPLocation /
+// ChooseGeoIPDatabase). No network requests are made; the database is a local
+// MaxMind .mmdb chosen by the operator. A request token guards every render so
+// a closed or re-opened modal can never be overwritten by an older response.
+let geoIPState = null;      // { seq, ip } for the visible lookup, or null
+let geoIPSequence = 0;      // monotonically increasing request token
+
+const GEOIP_KIND_LABELS = {
+  public: 'Public address',
+  private: 'Private address',
+  loopback: 'Loopback address',
+  'link-local': 'Link-local address',
+  multicast: 'Multicast address',
+  unspecified: 'Unspecified address',
+};
+
+// ipFromRemoteAddress splits host:port without mangling bare IPv6 addresses.
+function ipFromRemoteAddress(remoteAddress) {
+  const raw = String(remoteAddress == null ? '' : remoteAddress).trim();
+  if (!raw) return '';
+  if (raw.startsWith('[')) {
+    const end = raw.indexOf(']');
+    if (end > 1) return raw.slice(1, end);
+  }
+  if ((raw.match(/:/g) || []).length === 1) return raw.split(':')[0];
+  return raw;
+}
+
+function geoIPErrorText(err) {
+  if (err == null) return '';
+  const message = typeof err === 'string' ? err : (err.message || err.error || String(err));
+  return String(message).trim().replace(/^Error:\s*/, '');
+}
+
+function geoIPSelectionCanceled(err) {
+  const text = geoIPErrorText(err).toLowerCase();
+  return text.includes('cancel') || text.includes('取消');
+}
+
+function geoIPValue(value) {
+  const text = value == null ? '' : String(value).trim();
+  return text || null;
+}
+
+function geoIPCoordinates(location) {
+  if (!location || location.latitude == null || location.longitude == null) return null;
+  const latitude = Number(location.latitude), longitude = Number(location.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  return `${latitude}, ${longitude}`;
+}
+
+function geoIPRow(label, value, mono) {
+  const unknown = value == null || value === '';
+  const cls = `geoip-value${mono ? ' geoip-mono' : ''}${unknown ? ' geoip-unknown' : ''}`;
+  return `<div class="geoip-row"><span class="geoip-label">${esc(label)}</span><span class="${cls}">${esc(unknown ? 'Unknown' : value)}</span></div>`;
+}
+
+function geoIPHead(ip, kind) {
+  const badge = kind
+    ? `<span class="geoip-badge geoip-kind-${esc(kind)}">${esc(GEOIP_KIND_LABELS[kind] || 'Special-use address')}</span>`
+    : '';
+  return `<div class="geoip-head"><span class="geoip-ip">${esc(ip)}</span>${badge}</div>`;
+}
+
+function geoIPDatabaseMarkup(status) {
+  if (!status || !status.configured) return '';
+  let rows = '';
+  if (status.available) {
+    rows += geoIPRow('Database type', geoIPValue(status.databaseType));
+    rows += geoIPRow('Build time', geoIPValue(status.buildTime), true);
+  }
+  if (status.path) rows += geoIPRow('Database path', status.path, true);
+  return `<div class="geoip-db"><div class="geoip-db-title">Local database</div><div class="geoip-grid">${rows}</div></div>`;
+}
+
+function geoIPActions(status) {
+  const configured = !!(status && status.configured);
+  const available = !!(status && status.available);
+  const retry = configured
+    ? '<button id="geoip-retry-btn" class="btn small" type="button">Retry</button>'
+    : '';
+  const choose = available
+    ? '<button id="geoip-choose-btn" class="btn small" type="button">Change database</button>'
+    : '<button id="geoip-choose-btn" class="btn small accent" type="button">Choose database</button>';
+  const ordered = available ? retry + choose : choose + retry;
+  return `<div class="geoip-actions">${ordered}</div>`;
+}
+
+function geoIPPublicMarkup(location) {
+  return `<div class="geoip-grid">
+    ${geoIPRow('Country', geoIPValue(location.country))}
+    ${geoIPRow('Country code', geoIPValue(location.countryCode), true)}
+    ${geoIPRow('Region', geoIPValue(location.region))}
+    ${geoIPRow('Region code', geoIPValue(location.regionCode), true)}
+    ${geoIPRow('City', geoIPValue(location.city))}
+    ${geoIPRow('Coordinates', geoIPCoordinates(location), true)}
+    ${geoIPRow('Time zone', geoIPValue(location.timeZone), true)}
+  </div>`;
+}
+
+function geoIPLoadingMarkup(ip) {
+  return `${geoIPHead(ip)}<div class="geoip-loading" role="status">Looking up location…</div>`;
+}
+
+// geoIPMarkup builds the modal body for one settled lookup result.
+function geoIPMarkup(state, status, location, error) {
+  const kind = location && location.kind;
+  let html = geoIPHead(state.ip, kind);
+  const unconfigured = !status || !status.configured;
+  const available = !!(status && status.available);
+
+  if (error) {
+    const message = (status && status.error) || error;
+    if (status == null || !unconfigured) html += `<div class="geoip-alert" role="alert">${esc(message)}</div>`;
+    if (!available) {
+      html += `<p class="geoip-hint">GeoIP lookups use a local MaxMind database. Download GeoLite2 City or DB-IP City Lite, then choose its .mmdb file.</p>`;
+    }
+    html += geoIPDatabaseMarkup(status);
+    html += geoIPActions(status);
+  } else if (!location) {
+    html += `<div class="geoip-alert" role="alert">${esc('No location data was returned.')}</div>`;
+    html += geoIPActions(status);
+  } else if (kind && kind !== 'public') {
+    html += `<p class="geoip-hint">Local or special-use addresses are classified without a database lookup.</p>`;
+    html += `<div class="geoip-grid">${geoIPRow('Address type', GEOIP_KIND_LABELS[kind] || 'Special-use address')}</div>`;
+    html += geoIPDatabaseMarkup(status);
+    if (status && status.configured) html += geoIPActions(status);
+  } else if (!location.found) {
+    html += `<div class="geoip-alert">${esc('No location data for this address in the database.')}</div>`;
+    html += geoIPDatabaseMarkup(status);
+    html += geoIPActions(status);
+  } else {
+    html += geoIPPublicMarkup(location);
+    html += geoIPDatabaseMarkup(status);
+    html += geoIPActions(status);
+  }
+  html += '<div id="geoip-error" class="geoip-alert geoip-action-error hidden" role="alert"></div>';
+  return html;
+}
+
+function geoIPRender(state, seq, status, location, error) {
+  if (geoIPState !== state || seq !== geoIPSequence) return;
+  const content = document.getElementById('geoip-content');
+  if (!content || content.dataset.geoipSeq !== String(seq)) return;
+  content.innerHTML = geoIPMarkup(state, status, location, error);
+  const retry = document.getElementById('geoip-retry-btn');
+  if (retry) retry.addEventListener('click', () => geoIPRetry(state));
+  const choose = document.getElementById('geoip-choose-btn');
+  if (choose) choose.addEventListener('click', () => geoIPChoose(state));
+}
+
+async function geoIPLoad(state) {
+  const seq = state.seq;   // immutable token: a retry/re-open must win over this request
+  let status = null, location = null, error = '';
+  try {
+    status = await App().GeoIPStatus();
+  } catch (err) {
+    error = geoIPErrorText(err);
+  }
+  if (!error) {
+    try {
+      location = await App().LookupIPLocation(state.ip);
+    } catch (err) {
+      error = geoIPErrorText(err);
+    }
+  }
+  geoIPRender(state, seq, status, location, error);
+}
+
+function geoIPRetry(state) {
+  if (geoIPState !== state) return;
+  const content = document.getElementById('geoip-content');
+  if (!content) return;
+  state.seq = ++geoIPSequence;
+  content.dataset.geoipSeq = String(state.seq);
+  content.innerHTML = geoIPLoadingMarkup(state.ip);
+  geoIPLoad(state);
+}
+
+async function geoIPChoose(state) {
+  const button = document.getElementById('geoip-choose-btn');
+  if (button) button.disabled = true;
+  try {
+    await App().ChooseGeoIPDatabase();
+  } catch (err) {
+    if (geoIPState !== state || state.seq !== geoIPSequence) return;
+    if (geoIPSelectionCanceled(err)) {
+      if (button) button.disabled = false;
+      return;   // Cancel is an ordinary operator choice, not an error.
+    }
+    const box = document.getElementById('geoip-error');
+    if (box) {
+      box.textContent = geoIPErrorText(err);
+      box.classList.remove('hidden');
+    }
+    if (button) button.disabled = false;
+    return;
+  }
+  if (geoIPState !== state || state.seq !== geoIPSequence) return;
+  geoIPRetry(state);
+}
+
+function geoIPDismiss() {
+  geoIPState = null;
+  geoIPSequence++;
+}
+
+function openGeoIPLookup(remoteAddress) {
+  const ip = ipFromRemoteAddress(remoteAddress);
+  if (!ip) {
+    toast('err', 'No remote address for this agent.');
+    return;
+  }
+  const state = { seq: ++geoIPSequence, ip };
+  geoIPState = state;
+  openViewPanel('_geoip', 'IP Location',
+    `<div id="geoip-content" class="geoip" data-geoip-seq="${state.seq}" role="region" aria-live="polite" aria-label="IP location result">${geoIPLoadingMarkup(ip)}</div>`);
+  const content = document.getElementById('geoip-content');
+  if (content) content.dataset.geoipSeq = String(state.seq);
+  geoIPLoad(state);
+}
+
+document.getElementById('ctx-ip-location').addEventListener('click', () => {
+  if (activeCtxAgent) openGeoIPLookup(activeCtxAgent.obj.remoteAddress);
+});
+
+// ── End of IP location lookup ──────────────────────────────────────────────
 
 // ── Operator notes (per agent, in-memory) ───────────────────────────────────
 document.getElementById('notes-btn').addEventListener('click', openNotes);

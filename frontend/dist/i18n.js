@@ -1451,6 +1451,42 @@ Pivot / 隧道（仅限会话）：
     return text;
   }
 
+  addTranslations({
+    'IP Location': 'IP 归属地',
+    'IP location lookup': '查询 IP 归属地',
+    'IP location result': 'IP 归属地查询结果',
+    'Looking up location…': '正在查询归属地…',
+    'Public address': '公网地址',
+    'Private address': '私有地址',
+    'Loopback address': '回环地址',
+    'Link-local address': '链路本地地址',
+    'Multicast address': '组播地址',
+    'Unspecified address': '未指定地址',
+    'Special-use address': '特殊用途地址',
+    'Address type': '地址类型',
+    'Country': '国家',
+    'Country code': '国家代码',
+    'Region': '地区',
+    'Region code': '地区代码',
+    'City': '城市',
+    'Coordinates': '坐标',
+    'Time zone': '时区',
+    'Unknown': '未知',
+    'Local database': '本地数据库',
+    'Database type': '数据库类型',
+    'Build time': '构建时间',
+    'Database path': '数据库路径',
+    'Retry': '重试',
+    'Choose database': '选择数据库',
+    'Change database': '更改数据库',
+    'Local or special-use addresses are classified without a database lookup.': '本地或特殊用途地址无需数据库即可分类。',
+    'GeoIP lookups use a local MaxMind database. Download GeoLite2 City or DB-IP City Lite, then choose its .mmdb file.': 'GeoIP 查询使用本地 MaxMind 数据库。请下载 GeoLite2 City 或 DB-IP City Lite，然后选择其 .mmdb 文件。',
+    'No location data for this address in the database.': '数据库中该地址没有归属地数据。',
+    'No location data was returned.': '未返回归属地数据。',
+    'No remote address for this agent.': '此代理没有远程地址。',
+    'Invalid IP address.': 'IP 地址无效。',
+  });
+
   addPatterns([
     { pattern: /^(?<count>\d+) compiler targets$/, translation: '{count} 个编译目标' },
     { pattern: /^Invalid C2 endpoint: (?<endpoint>.*)$/, translation: '无效的 C2 端点：{endpoint}' },
