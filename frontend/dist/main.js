@@ -3229,7 +3229,7 @@ async function runServerCmd(raw) {
       case 'creds': {
         if (args[0] === 'add') { if (args.length < 3) return appendServer('usage: creds add <username> <password>', 'err'); await App().AddCred(args[1], args[2], ''); return appendServer('[+] credential added', 'info'); }
         if (args[0] === 'rm') { await App().DeleteCred(args[1]); return appendServer(`[+] credential ${args[1]} removed`, 'info'); }
-        if (args[0] === 'update') { if (args.length < 3) return appendServer('usage: creds update <id> <plaintext>', 'err'); await App().UpdateCredential(args[1], '', args[2], '', true); return appendServer('[+] credential updated', 'info'); }
+        if (args[0] === 'update') { if (args.length < 3) return appendServer('usage: creds update <id> <plaintext>', 'err'); const c = await App().GetCredential(args[1]); const plaintext = args.slice(2).join(' '); await App().UpdateCredential(c.id, c.username, plaintext, c.hash, true); return appendServer('[+] credential updated', 'info'); }
         if (args[0] === 'sniff') { if (!args[1]) return appendServer('usage: creds sniff <hash>', 'err'); const ht = await App().SniffCredHashType(args[1]); return appendServer(`hash type: ${ht}`, 'info'); }
         if (args[0] === 'get') { if (!args[1]) return appendServer('usage: creds get <id>', 'err'); const c = await App().GetCredential(args[1]); return appendServer(`ID:        ${c.id}\nUsername:  ${c.username}\nPlaintext: ${c.plaintext}\nHash:      ${c.hash}\nCracked:   ${c.cracked}`, 'info'); }
         const c = await App().ListCreds(); if (!c.length) return appendServer('no credentials stored', 'info');
@@ -3308,34 +3308,184 @@ async function lootDownload(lootID) {
 }
 
 // ── Creds panel ─────────────────────────────────────────────────────────────
+function credentialFormError(username, plaintext, hash, cracked) {
+  if (!String(username || '').trim()) return 'Username is required';
+  if (!String(plaintext || '').trim() && !String(hash || '').trim()) return 'Plaintext or hash is required';
+  if (cracked && !String(plaintext || '').trim()) return 'Cracked credentials require plaintext';
+  return '';
+}
+
 function openCredsPanel() {
-  const content = `<div class="panel" style="margin-bottom:12px"><h3>Add Credential</h3>
+  const content = `<div class="panel" style="margin-bottom:12px">
+    <h3 id="cred-form-title">Add Credential</h3>
     <form id="cred-form">
       <div class="gen-row">
         <div class="gen-field"><label>Username</label><input name="username" placeholder="user"/></div>
         <div class="gen-field"><label>Password / Plaintext</label><input name="plaintext" placeholder="P@ss"/></div>
         <div class="gen-field"><label>Hash (optional)</label><input name="hash" placeholder="NTLM/hash"/></div>
       </div>
-      <div class="gen-row"><button type="submit" class="btn accent" style="margin-left:auto">Add</button></div>
-      <div id="cred-msg" class="status-msg"></div>
+      <div class="gen-row" style="align-items:center;gap:12px">
+        <label id="cred-cracked-row" class="gen-toggle" for="cred-cracked" hidden><span><strong>Cracked</strong><small>Store that the plaintext for this hash is known.</small></span><input id="cred-cracked" name="cracked" type="checkbox" role="switch"/></label>
+        <button id="cred-sniff-btn" class="btn small" type="button">Sniff hash</button>
+        <span id="cred-hash-type" class="status-msg" role="status" aria-live="polite"></span>
+      </div>
+      <div class="gen-row"><button id="cred-cancel-btn" class="btn small" type="button" hidden>Cancel edit</button><button id="cred-submit-btn" type="submit" class="btn accent" style="margin-left:auto">Add</button></div>
+      <div id="cred-msg" class="status-msg" role="status" aria-live="polite"></div>
     </form></div>
     <div style="overflow:auto;flex:1" id="creds-list"><div style="padding:10px;color:var(--muted)">Loading...</div></div>`;
   openViewPanel('_creds', 'Credentials', content);
-  const f = document.getElementById('cred-form');
-  f.addEventListener('submit', async e => {
-    e.preventDefault();
-    const msg = document.getElementById('cred-msg'); msg.textContent = 'Saving...'; msg.className = 'status-msg';
-    const err = await App().AddCred(f.username.value, f.plaintext.value, f.hash.value).then(()=>null).catch(e=>String(e));
-    if (err) { msg.textContent = err; msg.className = 'status-msg err'; }
-    else { msg.textContent = 'Added'; msg.className = 'status-msg ok'; f.reset(); refreshCredsList(); }
+  const form = document.getElementById('cred-form');
+  const title = document.getElementById('cred-form-title');
+  const msg = document.getElementById('cred-msg');
+  const sniffBtn = document.getElementById('cred-sniff-btn');
+  const hashType = document.getElementById('cred-hash-type');
+  const crackedRow = document.getElementById('cred-cracked-row');
+  const cancelBtn = document.getElementById('cred-cancel-btn');
+  const submitBtn = document.getElementById('cred-submit-btn');
+  let editingID = null;
+
+  function setMessage(text, kind = '') {
+    msg.textContent = text || '';
+    msg.className = 'status-msg' + (kind ? ' ' + kind : '');
+  }
+  function resetForm() {
+    editingID = null;
+    form.reset();
+    form.elements.cracked.checked = false;
+    title.textContent = 'Add Credential';
+    crackedRow.hidden = true;
+    cancelBtn.hidden = true;
+    submitBtn.textContent = 'Add';
+    hashType.textContent = '';
+    hashType.className = 'status-msg';
+    setMessage('');
+  }
+  function beginEdit(credential) {
+    editingID = credential.id;
+    form.elements.username.value = credential.username || '';
+    form.elements.plaintext.value = credential.plaintext || '';
+    form.elements.hash.value = credential.hash || '';
+    form.elements.cracked.checked = !!credential.cracked;
+    title.textContent = 'Edit Credential';
+    crackedRow.hidden = false;
+    cancelBtn.hidden = false;
+    submitBtn.textContent = 'Save changes';
+    hashType.textContent = '';
+    hashType.className = 'status-msg';
+    setMessage(`Editing ${credential.username || credential.id}`, 'ok');
+    form.elements.username.focus();
+  }
+  async function loadAndEdit(id) {
+    try {
+      beginEdit(await App().GetCredential(id));
+    } catch (e) {
+      setMessage(String(e), 'err');
+    }
+  }
+  async function refreshList() {
+    const list = document.getElementById('creds-list');
+    if (!list) return;
+    let credentials;
+    try { credentials = await App().ListCreds(); }
+    catch (e) { list.innerHTML = ''; setMessage(String(e), 'err'); return; }
+    if (!credentials || !credentials.length) {
+      list.innerHTML = '<div style="padding:10px;color:var(--muted)">No credentials stored.</div>';
+      return;
+    }
+    list.innerHTML = '';
+    credentials.forEach(credential => {
+      const row = document.createElement('div');
+      row.style.cssText = 'padding:6px 10px;font-size:12.5px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border)';
+      const user = document.createElement('span');
+      user.style.cssText = 'flex:1;color:var(--info);overflow-wrap:anywhere';
+      user.dataset.noI18n = '';
+      user.textContent = credential.username || '(no username)';
+      const secret = document.createElement('span');
+      secret.style.cssText = 'flex:2;font-family:var(--mono);overflow-wrap:anywhere';
+      secret.dataset.noI18n = '';
+      secret.textContent = credential.plaintext || credential.hash || '(empty)';
+      secret.title = credential.plaintext && credential.hash ? `hash: ${credential.hash}` : '';
+      const state = document.createElement('span');
+      state.textContent = credential.cracked ? 'cracked' : '';
+      state.style.cssText = 'color:var(--ok);font-size:11px';
+      const edit = document.createElement('button');
+      edit.className = 'btn small';
+      edit.type = 'button';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => loadAndEdit(credential.id));
+      const del = document.createElement('button');
+      del.className = 'btn small danger';
+      del.type = 'button';
+      del.textContent = 'Del';
+      del.addEventListener('click', async () => {
+        const ok = await uiConfirm(`Delete credential ${credential.username || credential.id}?`, { title: 'Delete Credential', okLabel: 'Delete', danger: true });
+        if (!ok) return;
+        try {
+          await App().DeleteCred(credential.id);
+          if (editingID === credential.id) resetForm();
+          await refreshList();
+          setMessage('Credential deleted', 'ok');
+        } catch (e) {
+          setMessage(String(e), 'err');
+        }
+      });
+      row.append(user, secret, state, edit, del);
+      list.appendChild(row);
+    });
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const username = form.elements.username.value.trim();
+    const plaintext = form.elements.plaintext.value;
+    const hash = form.elements.hash.value.trim();
+    const cracked = form.elements.cracked.checked;
+    const error = credentialFormError(username, plaintext, hash, cracked);
+    if (error) return setMessage(error, 'err');
+    setMessage(editingID ? 'Saving…' : 'Adding…');
+    submitBtn.disabled = true;
+    try {
+      const wasEditing = !!editingID;
+      if (wasEditing) await App().UpdateCredential(editingID, username, plaintext, hash, cracked);
+      else await App().AddCred(username, plaintext, hash);
+      resetForm();
+      setMessage(wasEditing ? 'Credential updated' : 'Credential added', 'ok');
+      await refreshList();
+    } catch (e) {
+      setMessage(String(e), 'err');
+    } finally {
+      submitBtn.disabled = false;
+    }
   });
-  refreshCredsList();
-}
-async function refreshCredsList() {
-  const el = document.getElementById('creds-list'); if (!el) return;
-  const creds = await App().ListCreds().catch(() => []);
-  if (!creds.length) { el.innerHTML = '<div style="padding:10px;color:var(--muted)">No credentials stored.</div>'; return; }
-  el.innerHTML = creds.map(c => `<div style="padding:5px 10px;font-size:12.5px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1;color:var(--info)" data-no-i18n>${esc(c.username)}</span><span style="flex:1;font-family:var(--mono)" data-no-i18n>${esc(c.plaintext||c.hash||'')}</span>${c.cracked?'<span style="color:var(--ok)">cracked</span>':''}<button class="btn small danger" onclick="App().DeleteCred('${esc(c.id)}').then(refreshCredsList)">Del</button></div>`).join('');
+
+  sniffBtn.addEventListener('click', async () => {
+    const hash = form.elements.hash.value.trim();
+    hashType.className = 'status-msg';
+    if (!hash) {
+      hashType.textContent = 'Enter a hash first';
+      hashType.classList.add('err');
+      return;
+    }
+    sniffBtn.disabled = true;
+    hashType.textContent = 'Sniffing…';
+    try {
+      const type = await App().SniffCredHashType(hash);
+      hashType.textContent = `Hash type: ${type}`;
+      hashType.classList.add('ok');
+    } catch (e) {
+      hashType.textContent = String(e);
+      hashType.classList.add('err');
+    } finally {
+      sniffBtn.disabled = false;
+    }
+  });
+  form.elements.hash.addEventListener('input', () => {
+    hashType.textContent = '';
+    hashType.className = 'status-msg';
+  });
+  cancelBtn.addEventListener('click', resetForm);
+  resetForm();
+  refreshList();
 }
 
 // ── Hosts panel ─────────────────────────────────────────────────────────────
