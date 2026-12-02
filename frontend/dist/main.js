@@ -1237,6 +1237,8 @@ Pivoting / tunneling (session only):
 
 Beacon only:
   tasks                      Show the beacon task queue
+  tasks fetch <id>           Show the complete task result and output
+  tasks cancel <id>          Cancel a queued task before it is sent
   reconfig <interval> <jitter>   Change the beacon check-in interval (seconds)
   interactive                Open an interactive session from this beacon
   (all commands are queued and run on next check-in)
@@ -1299,7 +1301,7 @@ async function dispatchCmd(kind, id, raw) {
   if (cmd === 'help') return appendOut(id, HELP_TEXT, 'info');
   if (cmd === 'clear') { const o = document.getElementById(`cout-${id}`); if (o) o.innerHTML = ''; return; }
   if (cmd === 'info') { const o = tab.obj; return appendOut(id, `ID: ${o.id}\nHost: ${o.hostname}\nUser: ${o.username}\nOS: ${o.os}/${o.arch}\nPID: ${o.pid}\nTransport: ${o.transport}\nRemote: ${o.remoteAddress}`, 'info'); }
-  if (cmd === 'tasks' && kind === 'beacon') return showTasks(id);
+  if (cmd === 'tasks' && kind === 'beacon') return handleBeaconTasks(id, args);
   if ((cmd === 'shell' && (!args.length || args[0] === '-i')) || cmd === 'pty') {
     if (kind !== 'session') return appendOut(id, '[!] interactive shell requires a session (beacons are async). For a beacon use: shell <command>', 'err');
     return openInteractiveShell(id, tab.obj);
@@ -1914,6 +1916,51 @@ function pollBeaconResult(id, taskId, tries = 0) {
   }, 3000);
 }
 
+function resolveBeaconTask(tasks, ref) {
+  const value = String(ref || '').trim().toLowerCase();
+  if (!value) return { error: 'task id is required' };
+  const all = Array.isArray(tasks) ? tasks : [];
+  const exact = all.filter(task => String(task.id || '').toLowerCase() === value);
+  if (exact.length === 1) return { task: exact[0] };
+  const matches = all.filter(task => String(task.id || '').toLowerCase().startsWith(value));
+  if (matches.length === 1) return { task: matches[0] };
+  if (!matches.length) return { error: `no beacon task matches ${ref}` };
+  return { error: `task id ${ref} is ambiguous (${matches.length} matches)` };
+}
+
+async function fetchBeaconTask(id, ref) {
+  const tasks = await App().GetBeaconTasks(id).catch(e => { appendOut(id, `[error] ${e}`, 'err'); return null; });
+  if (!tasks) return;
+  const resolved = resolveBeaconTask(tasks, ref);
+  if (resolved.error) return appendOut(id, `[error] ${resolved.error}\nusage: tasks fetch <id>`, 'err');
+  const task = await App().GetBeaconTaskResult(resolved.task.id).catch(e => { appendOut(id, `[error] ${e}`, 'err'); return null; });
+  if (!task) return;
+  appendOut(id, `Task: ${task.id}\nState: ${task.state || resolved.task.state || 'unknown'}\nDescription: ${task.description || resolved.task.description || '(none)'}\nCreated: ${task.createdAt || resolved.task.createdAt || '-'}\nCompleted: ${task.completedAt || resolved.task.completedAt || '-'}`, 'info');
+  if (task.response) appendOut(id, task.response, 'out', true);
+  else appendOut(id, task.state === 'completed' ? '(no output)' : '(no output yet)', 'info');
+}
+
+async function cancelBeaconTask(id, ref) {
+  const tasks = await App().GetBeaconTasks(id).catch(e => { appendOut(id, `[error] ${e}`, 'err'); return null; });
+  if (!tasks) return;
+  const resolved = resolveBeaconTask(tasks, ref);
+  if (resolved.error) return appendOut(id, `[error] ${resolved.error}\nusage: tasks cancel <id>`, 'err');
+  if (resolved.task.state !== 'pending') {
+    return appendOut(id, `[error] task ${resolved.task.id.slice(0,8)} is ${resolved.task.state || 'not pending'}; only queued tasks can be canceled`, 'err');
+  }
+  const err = await App().CancelBeaconTask(resolved.task.id).then(() => null).catch(e => String(e));
+  if (err) return appendOut(id, `[error] ${err}`, 'err');
+  appendOut(id, `[+] task ${resolved.task.id.slice(0,8)} canceled`, 'ok');
+}
+
+async function handleBeaconTasks(id, args) {
+  const sub = String((args && args[0]) || '').toLowerCase();
+  if (!sub) return showTasks(id);
+  if (sub === 'fetch') return fetchBeaconTask(id, (args || [])[1]);
+  if (sub === 'cancel') return cancelBeaconTask(id, (args || [])[1]);
+  return appendOut(id, 'usage: tasks | tasks fetch <id> | tasks cancel <id>', 'err');
+}
+
 async function showTasks(id) {
   const tasks = await App().GetBeaconTasks(id).catch(e => { appendOut(id, `[error] ${e}`, 'err'); return null; });
   if (!tasks) return;
@@ -1922,9 +1969,9 @@ async function showTasks(id) {
   out +=    '--------  ----------  --------  ---------  -----------\n';
   tasks.forEach(t => {
     out += `${(t.id||'').slice(0,8).padEnd(10)}${(t.state||'').padEnd(12)}${(t.createdAt||'').padEnd(10)}${(t.completedAt||'').padEnd(11)}${t.description||''}\n`;
-    if (t.response && t.state === 'completed') out += `  > ${t.response.slice(0,200)}\n`;
   });
-  appendOut(id, out.trimEnd(), 'info');
+  out += '\nUse: tasks fetch <id> | tasks cancel <id>  (cancel only applies to pending tasks)';
+  appendOut(id, out, 'info');
 }
 
 function fmtSize(b) { if (!b) return '0B'; if (b<1024) return b+'B'; if (b<1048576) return (b/1024).toFixed(1)+'K'; return (b/1048576).toFixed(1)+'M'; }

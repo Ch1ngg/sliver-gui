@@ -93,6 +93,8 @@ Pivoting / tunneling (session only):
 
 Beacon only:
   tasks                      Show the beacon task queue
+  tasks fetch <id>           Show the complete task result and output
+  tasks cancel <id>          Cancel a queued task before it is sent
   reconfig <interval> <jitter>   Change the beacon check-in interval (seconds)
   interactive                Open an interactive session from this beacon
   (all commands are queued and run on next check-in)
@@ -196,6 +198,8 @@ Pivot / 隧道（仅限会话）：
 
 仅限信标：
   tasks                      显示信标任务队列
+  tasks fetch <id>           显示完整任务结果和输出
+  tasks cancel <id>          取消尚未发送的排队任务
   reconfig <interval> <jitter>   更改信标回连间隔（秒）
   interactive                从此信标打开交互会话
   （所有命令均排队，并在下次回连时运行）
@@ -955,6 +959,9 @@ Pivot / 隧道（仅限会话）：
     'usage: persist cron|reg|schtask|service|ssh-key|systemd|wmi|startup [args]': '用法：persist cron|reg|schtask|service|ssh-key|systemd|wmi|startup [args]',
     '(no output)': '（无输出）',
     '[*] no tasks in queue': '[*] 任务队列为空',
+    'usage: tasks | tasks fetch <id> | tasks cancel <id>': '用法：tasks | tasks fetch <id> | tasks cancel <id>',
+    'Use: tasks fetch <id> | tasks cancel <id>  (cancel only applies to pending tasks)': '使用：tasks fetch <id> | tasks cancel <id>（仅可取消 pending 状态的任务）',
+    '(no output yet)': '（暂无输出）',
 
     // Interactive shell and Script Manager.
     'type a command and press Enter…': '输入命令并按 Enter…',
