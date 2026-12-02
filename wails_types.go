@@ -264,6 +264,18 @@ type GeoIPStatus struct {
 	Error        string `json:"error,omitempty"`
 }
 
+type ExecuteChildView struct {
+	PID      int32    `json:"pid"`
+	Path     string   `json:"path"`
+	Args     []string `json:"args"`
+	State    string   `json:"state"`
+	ExitCode int32    `json:"exitCode"`
+	Started  string   `json:"started"`
+	Stdout   string   `json:"stdout"`
+	Stderr   string   `json:"stderr"`
+	Error    string   `json:"error,omitempty"`
+}
+
 type HTTPC2View struct {
 	Name    string `json:"name"`
 	ID      string `json:"id"`

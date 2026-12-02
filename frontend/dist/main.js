@@ -1172,6 +1172,7 @@ Core commands (session & beacon):
   shell <cmd>                Run a command in the OS shell (raw text works too)
   shell -i  (or  pty)        Open a real-time interactive shell (session only)
   execute <path> [args]      Run a program directly (no shell wrapper)
+  execute children           List tracked background execute children
   grep [-r] <pattern> <path> Search file contents on the target
   mount                      List mounted drives/filesystems
   memfiles [list|add|rm <fd>]  Anonymous in-memory files
@@ -1233,7 +1234,7 @@ Pivoting / tunneling (session only):
   wg-portfwd add <lport> <rhost:port> | rm <id>   (WireGuard implants)
   wg-socks <port> | stop <id>                      (WireGuard implants)
   pivot  start tcp|pipe <bind> | stop <id> | list
-  services [detail <name>|start <name>]   Windows services (list / inspect / start)
+  services [detail|start|stop|remove <name>]   Windows services (list / inspect / manage)
 
 Beacon only:
   tasks                      Show the beacon task queue
@@ -1302,6 +1303,8 @@ async function dispatchCmd(kind, id, raw) {
   if (cmd === 'clear') { const o = document.getElementById(`cout-${id}`); if (o) o.innerHTML = ''; return; }
   if (cmd === 'info') { const o = tab.obj; return appendOut(id, `ID: ${o.id}\nHost: ${o.hostname}\nUser: ${o.username}\nOS: ${o.os}/${o.arch}\nPID: ${o.pid}\nTransport: ${o.transport}\nRemote: ${o.remoteAddress}`, 'info'); }
   if (cmd === 'tasks' && kind === 'beacon') return handleBeaconTasks(id, args);
+  if (cmd === 'execute' && (args[0] || '').toLowerCase() === 'children') return showExecuteChildren(id, kind);
+  if (cmd === 'services' && kind === 'beacon') return appendOut(id, '[!] services requires an interactive session (not a beacon)', 'err');
   if ((cmd === 'shell' && (!args.length || args[0] === '-i')) || cmd === 'pty') {
     if (kind !== 'session') return appendOut(id, '[!] interactive shell requires a session (beacons are async). For a beacon use: shell <command>', 'err');
     return openInteractiveShell(id, tab.obj);
@@ -1462,23 +1465,7 @@ async function dispatchCmd(kind, id, raw) {
       const pv = await App().ListPivots(id);
       return appendOut(id, pv.length ? pv.map(p => `#${p.id} ${p.type} ${p.bindAddress}`).join('\n') : '[*] no pivot listeners', 'info');
     }
-    case 'services': {
-      const sub = (args[0]||'').toLowerCase();
-      if (sub === 'detail' || sub === 'info') {
-        if (!args[1]) return appendOut(id, 'usage: services detail <name>', 'err');
-        const d = await App().ServiceDetail(id, '', args[1]);
-        return appendOut(id, `Name:        ${d.name}\nDisplay:     ${d.displayName}\nStatus:      ${d.status}\nStartup:     ${d.startupType}\nAccount:     ${d.account}\nBinPath:     ${d.binPath}\nDescription: ${d.description}`, 'info');
-      }
-      if (sub === 'start') {
-        if (!args[1]) return appendOut(id, 'usage: services start <name>', 'err');
-        await App().StartServiceByName(id, '', args[1]);
-        return appendOut(id, `[+] service ${args[1]} start requested`, 'ok');
-      }
-      const svcs = await App().ListServices(id);
-      let out = 'STATUS      NAME                           DISPLAY\n';
-      svcs.forEach(s => { out += `${(s.status||'').padEnd(12)}${(s.name||'').slice(0,30).padEnd(31)}${s.displayName||''}\n`; });
-      return appendOut(id, out.trimEnd(), 'info');
-    }
+    case 'services': return handleServiceCommand(id, args);
     case 'grep': {
       if (args.length < 2) return appendOut(id, 'usage: grep [-r] <pattern> <path>', 'err');
       const recursive = args[0] === '-r';
@@ -1972,6 +1959,84 @@ async function showTasks(id) {
   });
   out += '\nUse: tasks fetch <id> | tasks cancel <id>  (cancel only applies to pending tasks)';
   appendOut(id, out, 'info');
+}
+
+async function handleServiceCommand(id, args) {
+  const sub = String((args && args[0]) || '').toLowerCase();
+  const name = String((args && args[1]) || '').trim();
+  if (sub === 'detail' || sub === 'info') {
+    if (!name) return appendOut(id, 'usage: services detail <name>', 'err');
+    const detail = await App().ServiceDetail(id, '', name);
+    return appendOut(id, [
+      `Name:        ${detail.name}`,
+      `Display:     ${detail.displayName}`,
+      `Status:      ${detail.status}`,
+      `Startup:     ${detail.startupType}`,
+      `Account:     ${detail.account}`,
+      `BinPath:     ${detail.binPath}`,
+      `Description: ${detail.description}`,
+    ].join('\n'), 'info');
+  }
+  if (sub === 'start') {
+    if (!name) return appendOut(id, 'usage: services start <name>', 'err');
+    await App().StartServiceByName(id, '', name);
+    return appendOut(id, `[+] service ${name} start requested`, 'ok');
+  }
+  if (sub === 'stop') {
+    if (!name) return appendOut(id, 'usage: services stop <name>', 'err');
+    await App().StopService(id, '', name);
+    return appendOut(id, `[+] service ${name} stop requested`, 'ok');
+  }
+  if (sub === 'remove' || sub === 'rm') {
+    if (!name) return appendOut(id, 'usage: services remove <name>', 'err');
+    const confirmed = await uiConfirm(`Remove service ${name}? This cannot be undone.`, { title: 'Remove Service', okLabel: 'Remove', danger: true });
+    if (!confirmed) return;
+    await App().RemoveService(id, '', name);
+    return appendOut(id, `[+] service ${name} removed`, 'ok');
+  }
+  const services = await App().ListServices(id);
+  const lines = ['STATUS      NAME                           DISPLAY'];
+  services.forEach(service => {
+    lines.push(`${(service.status || '').padEnd(12)}${(service.name || '').slice(0,30).padEnd(31)}${service.displayName || ''}`);
+  });
+  lines.push('', 'Use: services detail|start|stop|remove <name>');
+  appendOut(id, lines.join('\n'), 'info');
+}
+
+function formatExecuteChildren(children) {
+  if (!Array.isArray(children) || !children.length) return '[*] no tracked background execute children';
+  const lines = ['PID    STATE   EXIT  STARTED              COMMAND'];
+  children.forEach(child => {
+    const state = child.state || (child.exited ? 'exited' : 'running');
+    const exit = state === 'exited' ? String(child.exitCode) : '-';
+    const command = [child.path, ...(child.args || [])].filter(Boolean).join(' ');
+    lines.push(`${String(child.pid).padEnd(7)}${state.padEnd(8)}${exit.padEnd(6)}${String(child.started || '-').padEnd(21)}${command}`);
+    if (child.stdout && child.stdout.trim()) {
+      lines.push('  stdout:');
+      child.stdout.trimEnd().split('\n').forEach(line => lines.push(`    ${line}`));
+    }
+    if (child.stderr && child.stderr.trim()) {
+      lines.push('  stderr:');
+      child.stderr.trimEnd().split('\n').forEach(line => lines.push(`    ${line}`));
+    }
+    if (child.error && child.error.trim()) {
+      lines.push('  error:');
+      child.error.trimEnd().split('\n').forEach(line => lines.push(`    ${line}`));
+    }
+  });
+  return lines.join('\n');
+}
+
+async function showExecuteChildren(id, kind) {
+  appendOut(id, '[*] querying tracked background execute children...', 'pending');
+  let children;
+  try {
+    children = await App().ExecuteChildren(id, kind === 'beacon');
+  } catch (e) {
+    return appendOut(id, `[error] ${e}`, 'err');
+  }
+  if (!children || !children.length) return appendOut(id, '[*] no tracked background execute children', 'info');
+  appendOut(id, formatExecuteChildren(children), 'out', true);
 }
 
 function fmtSize(b) { if (!b) return '0B'; if (b<1024) return b+'B'; if (b<1048576) return (b/1024).toFixed(1)+'K'; return (b/1048576).toFixed(1)+'M'; }

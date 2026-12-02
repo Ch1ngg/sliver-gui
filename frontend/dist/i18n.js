@@ -28,6 +28,7 @@ Core commands (session & beacon):
   shell <cmd>                Run a command in the OS shell (raw text works too)
   shell -i  (or  pty)        Open a real-time interactive shell (session only)
   execute <path> [args]      Run a program directly (no shell wrapper)
+  execute children           List tracked background execute children
   grep [-r] <pattern> <path> Search file contents on the target
   mount                      List mounted drives/filesystems
   memfiles [list|add|rm <fd>]  Anonymous in-memory files
@@ -89,7 +90,7 @@ Pivoting / tunneling (session only):
   wg-portfwd add <lport> <rhost:port> | rm <id>   (WireGuard implants)
   wg-socks <port> | stop <id>                      (WireGuard implants)
   pivot  start tcp|pipe <bind> | stop <id> | list
-  services [detail <name>|start <name>]   Windows services (list / inspect / start)
+  services [detail|start|stop|remove <name>]   Windows services (list / inspect / manage)
 
 Beacon only:
   tasks                      Show the beacon task queue
@@ -133,6 +134,7 @@ Scripts (session & beacon — auto-generate + deploy):
   shell <cmd>                在操作系统 shell 中运行命令（也可直接输入原始命令）
   shell -i  (or  pty)        打开实时交互 shell（仅限会话）
   execute <path> [args]      直接运行程序（不经过 shell 包装）
+  execute children           列出后台 execute 跟踪的子进程
   grep [-r] <pattern> <path> 搜索目标上的文件内容
   mount                      列出已挂载的驱动器/文件系统
   memfiles [list|add|rm <fd>]  匿名内存文件
@@ -194,7 +196,7 @@ Pivot / 隧道（仅限会话）：
   wg-portfwd add <lport> <rhost:port> | rm <id>   （WireGuard 植入体）
   wg-socks <port> | stop <id>                      （WireGuard 植入体）
   pivot  start tcp|pipe <bind> | stop <id> | list
-  services [detail <name>|start <name>]   Windows 服务（列出 / 查看 / 启动）
+  services [detail|start|stop|remove <name>]   Windows 服务（列出 / 查看 / 管理）
 
 仅限信标：
   tasks                      显示信标任务队列
@@ -897,6 +899,14 @@ Pivot / 隧道（仅限会话）：
     '[*] no pivot listeners': '[*] 没有 Pivot 监听器',
     'usage: services detail <name>': '用法：services detail <name>',
     'usage: services start <name>': '用法：services start <name>',
+    'usage: services stop <name>': '用法：services stop <name>',
+    'usage: services remove <name>': '用法：services remove <name>',
+    'Use: services detail|start|stop|remove <name>': '使用：services detail|start|stop|remove <name>',
+    'Remove Service': '移除服务',
+    'Remove': '移除',
+    '[*] querying tracked background execute children...': '[*] 正在查询后台 execute 跟踪的子进程…',
+    '[*] no tracked background execute children': '[*] 没有后台 execute 跟踪的子进程',
+    '[!] services requires an interactive session (not a beacon)': '[!] services 需要交互式会话（不支持 beacon）',
     'usage: grep [-r] <pattern> <path>': '用法：grep [-r] <pattern> <path>',
     '[*] no mounts': '[*] 没有挂载点',
     'usage: memfiles rm <fd>': '用法：memfiles rm <fd>',
@@ -1017,6 +1027,9 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^\[\+\] pivot (?<id>.*?) stopped$/, translation: '[+] Pivot {id} 已停止' },
     { pattern: /^Name:        (?<name>[\s\S]*?)\nDisplay:     (?<display>[\s\S]*?)\nStatus:      (?<status>[\s\S]*?)\nStartup:     (?<startup>[\s\S]*?)\nAccount:     (?<account>[\s\S]*?)\nBinPath:     (?<binpath>[\s\S]*?)\nDescription: (?<description>[\s\S]*)$/, translation: '名称：      {name}\n显示名称：  {display}\n状态：      {status}\n启动类型：  {startup}\n账户：      {account}\nBinPath：   {binpath}\n描述：      {description}' },
     { pattern: /^\[\+\] service (?<name>.*?) start requested$/, translation: '[+] 已请求启动服务 {name}' },
+    { pattern: /^\[\+\] service (?<name>.*?) stop requested$/, translation: '[+] 已请求停止服务 {name}' },
+    { pattern: /^\[\+\] service (?<name>.*?) removed$/, translation: '[+] 已移除服务 {name}' },
+    { pattern: /^Remove service (?<name>.*)\? This cannot be undone\.$/, translation: '移除服务 {name}？此操作无法撤销。' },
     { pattern: /^\[\+\] created memfile fd=(?<fd>.*)$/, translation: '[+] 已创建内存文件，fd={fd}' },
     { pattern: /^\[\+\] removed fd=(?<fd>.*)$/, translation: '[+] 已移除 fd={fd}' },
     { pattern: /^\[\+\] pong \((?<time>.*?)ms\)$/, translation: '[+] pong（{time}ms）' },

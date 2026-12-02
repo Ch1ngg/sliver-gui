@@ -235,6 +235,11 @@ func (a *App) ReadHTTPC2ProfileFile(path string) (HTTPC2ProfileFile, error) {
 	return convertHTTPC2ProfileFileFromGUI(v0), v1
 }
 
+func (a *App) ExecuteChildren(targetID string, beacon bool) ([]ExecuteChildView, error) {
+	v0, v1 := a.App.ExecuteChildren(targetID, beacon)
+	return convertExecuteChildViewFromGUISlice(v0), v1
+}
+
 func (a *App) ListHosts() ([]HostView, error) {
 	v0, v1 := a.App.ListHosts()
 	return convertHostViewFromGUISlice(v0), v1
@@ -1119,6 +1124,21 @@ func convertHTTPC2ViewFromGUI(v gui.HTTPC2View) HTTPC2View {
 
 func convertHTTPC2ProfileFileFromGUI(v gui.HTTPC2ProfileFile) HTTPC2ProfileFile {
 	return HTTPC2ProfileFile(v)
+}
+
+func convertExecuteChildViewFromGUI(v gui.ExecuteChildView) ExecuteChildView {
+	return ExecuteChildView(v)
+}
+
+func convertExecuteChildViewFromGUISlice(v []gui.ExecuteChildView) []ExecuteChildView {
+	if v == nil {
+		return nil
+	}
+	out := make([]ExecuteChildView, len(v))
+	for i := range v {
+		out[i] = convertExecuteChildViewFromGUI(v[i])
+	}
+	return out
 }
 
 func convertHTTPC2ViewFromGUISlice(v []gui.HTTPC2View) []HTTPC2View {
