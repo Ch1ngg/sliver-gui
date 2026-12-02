@@ -17,20 +17,38 @@ jobs:
         include:
           - name: linux-amd64
             os: ubuntu-24.04
+            platform: linux/amd64
             tags: webkit2_41
-            binary: sliver-gui
-            asset: sliver-gui-linux-amd64
+            package: linux
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            platform: linux/arm64
+            tags: webkit2_41
+            package: linux
           - name: windows-amd64
             os: windows-latest
+            platform: windows/amd64
             tags: ""
-            binary: sliver-gui.exe
-            asset: sliver-gui-windows-amd64.exe
-          - name: darwin-universal
-            os: macos-latest
+            package: windows
+          - name: windows-arm64
+            os: windows-11-arm
+            platform: windows/arm64
             tags: ""
-            binary: sliver-gui.app.zip
-            asset: sliver-gui-darwin-universal.app.zip
+            package: windows
+          - name: darwin-amd64
+            os: macos-15-intel
+            platform: darwin/amd64
+            tags: ""
+            package: darwin
+          # Both macOS architectures build on the Intel image. Wails cross-compiles
+          # darwin/arm64 with the same Xcode SDK used by darwin/universal.
+          - name: darwin-arm64
+            os: macos-15-intel
+            platform: darwin/arm64
+            tags: ""
+            package: darwin
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -44,11 +62,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev build-essential pkg-config
+          sudo apt-get install -y \
+            libgtk-3-dev libwebkit2gtk-4.1-dev build-essential pkg-config
 
       # Wails CLI v2.12.0: v2.9.1 pulls an old golang.org/x/tools@v0.17.0 that
-      # fails to compile under Go 1.25+ ("invalid array length"), which broke the
-      # install step on every platform. The 2.12.0 CLI works with the v2.9.1 lib.
+      # fails to compile under Go 1.25+ ("invalid array length"). The 2.12.0 CLI
+      # works with the v2.9.1 library; -nosyncgomod keeps the pinned library.
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 
@@ -58,37 +77,52 @@ jobs:
 
       - name: Build
         shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TAGS: ${{ matrix.tags }}
         run: |
           VERSION="${GITHUB_REF_NAME}"
           COMMIT="$(git rev-parse --short HEAD)"
           DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           LDFLAGS="-X main.Version=${VERSION} -X main.GitCommit=${COMMIT} -X main.BuildDate=${DATE}"
-          TAGARG=""
-          if [ -n "${{ matrix.tags }}" ]; then TAGARG="-tags ${{ matrix.tags }}"; fi
-          if [ "${{ matrix.name }}" = "darwin-universal" ]; then
-            wails build $TAGARG -platform darwin/universal -ldflags "$LDFLAGS"
-            (cd build/bin && zip -r -q sliver-gui.app.zip sliver-gui.app)
-          else
-            wails build $TAGARG -ldflags "$LDFLAGS"
-          fi
+          args=(-platform "$PLATFORM" -nosyncgomod -ldflags "$LDFLAGS")
+          if [ -n "$TAGS" ]; then args+=(-tags "$TAGS"); fi
+          wails build "${args[@]}"
 
-      - name: Stage asset + checksum
+      - name: Package + checksum
         shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+          NAME: ${{ matrix.name }}
         run: |
           mkdir -p dist
-          cp "build/bin/${{ matrix.binary }}" "dist/${{ matrix.asset }}"
+          case "$PACKAGE" in
+            linux)
+              asset="sliver-gui-${NAME}.tar.gz"
+              tar -C build/bin -czf "dist/${asset}" sliver-gui
+              ;;
+            windows)
+              asset="sliver-gui-${NAME}.exe"
+              cp build/bin/sliver-gui.exe "dist/${asset}"
+              ;;
+            darwin)
+              asset="sliver-gui-${NAME}.app.zip"
+              ditto -c -k --sequesterRsrc --keepParent build/bin/sliver-gui.app "dist/${asset}"
+              ;;
+          esac
           cd dist
-          if command -v sha256sum >/dev/null; then
-            sha256sum "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "$asset" > "$asset.sha256"
           else
-            shasum -a 256 "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
+            shasum -a 256 "$asset" > "$asset.sha256"
           fi
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.asset }}
+          name: sliver-gui-${{ matrix.name }}
           path: dist/*
+          if-no-files-found: error
 
   release:
     name: Publish release
