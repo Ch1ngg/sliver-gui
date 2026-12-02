@@ -2787,17 +2787,66 @@ const GEOIP_SOURCE_LABELS = {
   saved: 'Saved configuration',
 };
 
+const GEOIP_DOWNLOADS = [
+  {
+    title: 'DB-IP City Lite',
+    note: 'Free, direct download',
+    url: 'https://db-ip.com/db/download/ip-to-city-lite',
+  },
+  {
+    title: 'MaxMind GeoLite2 City',
+    note: 'Free account required',
+    url: 'https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/',
+  },
+];
+
+function geoIPOpenExternal(url) {
+  if (!/^https:\/\//.test(url)) return;
+  try {
+    if (window.runtime && typeof window.runtime.BrowserOpenURL === 'function') {
+      window.runtime.BrowserOpenURL(url);
+      return;
+    }
+    if (typeof window.open === 'function') window.open(url, '_blank', 'noopener,noreferrer');
+  } catch (_) { /* A failed external open must not break the lookup modal. */ }
+}
+
+function geoIPDownloadGuide(open) {
+  const downloads = GEOIP_DOWNLOADS.map(item => `
+    <div class="geoip-download">
+      <div class="geoip-download-copy"><strong>${esc(item.title)}</strong><span>${esc(item.note)}</span></div>
+      <a class="geoip-download-link" href="${esc(item.url)}" target="_blank" rel="noreferrer" data-geoip-external="${esc(item.url)}">Open download page</a>
+      <code data-no-i18n>${esc(item.url)}</code>
+    </div>`).join('');
+  return `<details class="geoip-guide"${open ? ' open' : ''}>
+    <summary>IP database download &amp; usage</summary>
+    <div class="geoip-guide-body">
+      <p class="geoip-guide-title">Free databases (choose one)</p>
+      <div class="geoip-downloads">${downloads}</div>
+      <p class="geoip-guide-title">Usage</p>
+      <ol class="geoip-steps">
+        <li>Download the City database: GeoLite2-City.mmdb or dbip-city-lite-YYYY-MM.mmdb.</li>
+        <li>If the file is .gz or .zip, extract it to get the .mmdb file.</li>
+        <li>Click Choose database or Change database, then select the .mmdb file.</li>
+      </ol>
+      <p class="geoip-note">Lookups run locally; IP addresses are not uploaded. Changing the database refreshes cached IP columns automatically.</p>
+    </div>
+  </details>`;
+}
+
 function geoIPDatabaseMarkup(status) {
-  if (!status || !status.configured) return '';
+  const configured = !!(status && status.configured);
+  const available = !!(status && status.available);
   let rows = '';
-  const source = GEOIP_SOURCE_LABELS[status.source];
+  if (!configured) rows += geoIPRow('Status', 'Not configured');
+  const source = GEOIP_SOURCE_LABELS[status && status.source];
   if (source) rows += geoIPRow('Database source', source);
-  if (status.available) {
+  if (available) {
     rows += geoIPRow('Database type', geoIPValue(status.databaseType));
     rows += geoIPRow('Build time', geoIPValue(status.buildTime), true);
   }
-  if (status.path) rows += geoIPRow('Database path', status.path, true);
-  return `<div class="geoip-db"><div class="geoip-db-title">Local database</div><div class="geoip-grid">${rows}</div></div>`;
+  if (status && status.path) rows += geoIPRow('Database path', status.path, true);
+  return `<div class="geoip-db"><div class="geoip-db-title">IP database</div><div class="geoip-grid">${rows}</div>${geoIPDownloadGuide(!configured || !available)}</div>`;
 }
 
 function geoIPActions(status) {
@@ -2839,13 +2888,11 @@ function geoIPMarkup(state, status, location, error) {
   if (error) {
     const message = (status && status.error) || error;
     if (status == null || status.error || !unconfigured) html += `<div class="geoip-alert" role="alert">${esc(message)}</div>`;
-    if (!available) {
-      html += `<p class="geoip-hint">GeoIP lookups use a local MaxMind database. Download GeoLite2 City or DB-IP City Lite, then choose its .mmdb file.</p>`;
-    }
     html += geoIPDatabaseMarkup(status);
     html += geoIPActions(status);
   } else if (!location) {
     html += `<div class="geoip-alert" role="alert">${esc('No location data was returned.')}</div>`;
+    html += geoIPDatabaseMarkup(status);
     html += geoIPActions(status);
   } else if (kind && kind !== 'public') {
     html += `<p class="geoip-hint">Local or special-use addresses are classified without a database lookup.</p>`;
@@ -2874,6 +2921,14 @@ function geoIPRender(state, seq, status, location, error) {
   if (retry) retry.addEventListener('click', () => geoIPRetry(state));
   const choose = document.getElementById('geoip-choose-btn');
   if (choose) choose.addEventListener('click', () => geoIPChoose(state));
+  if (typeof content.querySelectorAll === 'function') {
+    content.querySelectorAll('[data-geoip-external]').forEach(link => {
+      link.addEventListener('click', event => {
+        event.preventDefault();
+        geoIPOpenExternal(link.dataset.geoipExternal || link.getAttribute('href'));
+      });
+    });
+  }
 }
 
 async function geoIPLoad(state) {

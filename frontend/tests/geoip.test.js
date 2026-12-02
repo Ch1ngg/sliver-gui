@@ -272,7 +272,11 @@ test('broken database surfaces the backend diagnosis with both actions', async (
   await tick();
   const html = h.content().innerHTML;
   assert.match(html, /not a City, Country, or Enterprise database/);
-  assert.match(html, /GeoLite2 City or DB-IP City Lite/);
+  assert.match(html, /IP database download &amp; usage/);
+  assert.match(html, /<details class="geoip-guide" open>/);
+  assert.match(html, /https:\/\/db-ip\.com\/db\/download\/ip-to-city-lite/);
+  assert.match(html, /https:\/\/dev\.maxmind\.com\/geoip\/geolite2-free-geolocation-data\//);
+  assert.match(html, /extract it to get the \.mmdb file/);
   assert.equal(h.document.getElementById('geoip-choose-btn').textContent, 'Choose database');
   assert.equal(h.document.getElementById('geoip-retry-btn').textContent, 'Retry');
 });
@@ -470,4 +474,7 @@ test('context menu item and Chinese strings are wired for IP location', () => {
   assert.match(i18n, /'Database source': '数据库来源'/);
   assert.match(i18n, /'Environment override': '环境变量覆盖'/);
   assert.match(i18n, /'Saved configuration': '已保存配置'/);
+  assert.match(i18n, /'IP database download & usage': 'IP 数据库下载与使用'/);
+  assert.match(i18n, /'Open download page': '打开下载页面'/);
+  assert.match(i18n, /'Free account required': '需要免费注册账号'/);
 });
