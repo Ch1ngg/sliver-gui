@@ -29,7 +29,7 @@ class Node {
   getBoundingClientRect() { return { left: 520, bottom: 44 }; }
 }
 function createToolbar() {
-  const views = ['sessions', 'beacons', 'listeners', 'websites', 'generate', 'builds', 'profiles', 'events', 'loot', 'creds', 'hosts', 'operators', 'scripts', 'iocs', 'report', 'c2profiles'].map(view => new Node(view));
+  const views = ['sessions', 'beacons', 'listeners', 'websites', 'generate', 'builds', 'profiles', 'events', 'loot', 'creds', 'hosts', 'operators', 'scripts', 'extensions', 'iocs', 'report', 'c2profiles'].map(view => new Node(view));
   const moreBtn = new Node();
   moreBtn.classList.add('hidden');
   const menu = new Node();
@@ -48,7 +48,7 @@ function createToolbar() {
     openProfilesPanel: () => calls.push(['profiles']),
     openListenersPanel: () => {}, openWebsitesPanel: () => {}, openGeneratePanel: () => {}, openBuildsPanel: () => {},
     openEventsPanel: () => {}, openLootPanel: () => {}, openCredsPanel: () => {}, openHostsPanel: () => {}, openOperatorsPanel: () => {},
-    openScriptsPanel: () => {}, openIOCPanel: () => {}, exportReport: () => {}, openC2ProfileEditor: () => {},
+    openScriptsPanel: () => {}, openExtensionsPanel: () => {}, openIOCPanel: () => {}, exportReport: () => {}, openC2ProfileEditor: () => {},
   });
   vm.runInContext(toolbarSource, context);
   return { context, calls, views, moreBtn, menu, documentListeners };

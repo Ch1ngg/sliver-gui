@@ -158,6 +158,8 @@ var dialogTranslations = map[string]string{
 	"Save HTTP C2 profile JSON":               "保存 HTTP C2 配置 JSON",
 	"HTTP C2 Profile (*.json)":                "HTTP C2 配置（*.json）",
 	"Select HTTP C2 profile JSON":             "选择 HTTP C2 配置 JSON",
+	"Select extension folder":                 "选择扩展目录",
+	"Select extension archive (.tar.gz)":      "选择扩展压缩包（.tar.gz）",
 }
 
 func (a *App) dialogText(en string) string {
@@ -193,6 +195,20 @@ func (a *App) shutdown(ctx context.Context) {
 
 // ─── Connection ───────────────────────────────────────────────────────────────
 
+// safeOpenDirectoryDialog wraps runtime.OpenDirectoryDialog with a nil-ctx
+// check and panic recovery.
+func (a *App) safeOpenDirectoryDialog(opts runtime.OpenDialogOptions) (res string, err error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("application context not initialized")
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("directory dialog error: %v", r)
+		}
+	}()
+	return runtime.OpenDirectoryDialog(a.ctx, opts)
+}
+
 // safeOpenFileDialog wraps runtime.OpenFileDialog with a nil-ctx check and panic
 // recovery to prevent app crashes if native OS file dialogs fail on Windows/Linux.
 func (a *App) safeOpenFileDialog(opts runtime.OpenDialogOptions) (res string, err error) {
@@ -226,6 +242,9 @@ func (a *App) PickConfigFile() (string, error) {
 		Title:   a.dialogText("Select Sliver operator config (.cfg)"),
 		Filters: []runtime.FileFilter{{DisplayName: a.dialogText("Sliver Config (*.cfg)"), Pattern: "*.cfg"}},
 	})
+}
+func (a *App) ChooseLocalDirectory(title string) (string, error) {
+	return a.safeOpenDirectoryDialog(runtime.OpenDialogOptions{Title: a.dialogText(title)})
 }
 
 type ConnectResult struct {

@@ -2160,7 +2160,7 @@ async function openInteractiveShell(agentId, obj) {
 function encodeB64(str){ return btoa(unescape(encodeURIComponent(str))); }
 
 // ── Toolbar nav (views in bottom panel for non-agent views) ────────────────
-const TOOLBAR_MORE_VIEWS = new Set(['profiles', 'events', 'loot', 'creds', 'hosts', 'operators', 'scripts', 'iocs', 'report', 'c2profiles']);
+const TOOLBAR_MORE_VIEWS = new Set(['profiles', 'events', 'loot', 'creds', 'hosts', 'operators', 'scripts', 'extensions', 'iocs', 'report', 'c2profiles']);
 const toolbarMoreBtn = document.getElementById('toolbar-more-btn');
 const toolbarMoreMenu = document.getElementById('toolbar-more-menu');
 let activeToolbarView = '';
@@ -2210,6 +2210,7 @@ document.querySelectorAll('.tb-btn[data-view]').forEach(btn => {
     if (view === 'hosts') openHostsPanel();
     if (view === 'operators') openOperatorsPanel();
     if (view === 'scripts') openScriptsPanel();
+    if (view === 'extensions') openExtensionsPanel();
     if (view === 'iocs') openIOCPanel();
     if (view === 'report') exportReport();
     if (view === 'c2profiles') openC2ProfileEditor();
@@ -2222,7 +2223,7 @@ document.querySelectorAll('.tb-btn[data-view]').forEach(btn => {
 function openViewPanel(id, title, content) {
   document.getElementById('modal-title').textContent = title;
   const body = document.getElementById('modal-body');
-  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'builds-modal-body', 'scripts-modal-body', 'file-reader-body', 'geoip-modal-body', 'profiles-modal-body', 'c2-modal-body');
+  body.classList.remove('gen-modal-body', 'lis-modal-body', 'web-modal-body', 'builds-modal-body', 'scripts-modal-body', 'file-reader-body', 'geoip-modal-body', 'profiles-modal-body', 'c2-modal-body', 'extensions-modal-body');
   const modal = document.querySelector('.modal');
   modal.classList.toggle('lis-modal', id === '_listeners');
   modal.classList.toggle('web-modal', id === '_websites');
@@ -2231,8 +2232,10 @@ function openViewPanel(id, title, content) {
   modal.classList.toggle('file-reader-modal', id === '_file_reader');
   modal.classList.toggle('geoip-modal', id === '_geoip');
   modal.classList.toggle('profiles-modal', id === '_profiles');
+  modal.classList.toggle('extensions-modal', id === 'extensions');
   modal.classList.toggle('c2-modal', id === 'c2profiles');
   body.classList.toggle('profiles-modal-body', id === '_profiles');
+  body.classList.toggle('extensions-modal-body', id === 'extensions');
   body.classList.toggle('c2-modal-body', id === 'c2profiles');
   body.classList.toggle('geoip-modal-body', id === '_geoip');
   body.innerHTML = content;
@@ -3783,6 +3786,10 @@ function openWebsitesPanel() {
   return window.WebsitesUI.open();
 }
 
+function openExtensionsPanel() {
+  return window.ExtensionsUI.open();
+}
+
 function openGeneratePanel(prefill) {
   return window.GenerateUI.open(prefill);
 }
@@ -3807,7 +3814,7 @@ function buildPalette(q) {
     { id:'listeners', label:'Listeners' }, { id:'websites', label:'Websites' }, { id:'generate', label:'Generate' },
     { id:'builds', label:'Builds' }, { id:'profiles', label:'Profiles' },
     { id:'events', label:'Event Log' }, { id:'loot', label:'Loot' },
-    { id:'operators', label:'Operators' },
+    { id:'operators', label:'Operators' }, { id:'extensions', label:'Extensions' },
   ];
   const items = [];
   [...allSessions.map(s => ({ kind:'session', obj:s })), ...allBeacons.map(b => ({ kind:'beacon', obj:b }))].forEach(a => {

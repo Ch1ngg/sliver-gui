@@ -147,6 +147,8 @@ type ExecResult struct {
 type ExtCommandView struct {
 	Command      string `json:"command"`
 	Extension    string `json:"extension"`
+	Version      string `json:"version"`
+	Author       string `json:"author"`
 	Help         string `json:"help"`
 	IsBOF        bool   `json:"isBof"`
 	Args         string `json:"args"`

@@ -56,9 +56,11 @@ type extCommand struct {
 // extManifest supports both the v2 (commands array) and v1 (single command at
 // the top level) manifest layouts.
 type extManifest struct {
-	Name     string       `json:"name"`
-	Version  string       `json:"version"`
-	Commands []extCommand `json:"commands"`
+	Name            string       `json:"name"`
+	PackageName     string       `json:"package_name"`
+	Version         string       `json:"version"`
+	ExtensionAuthor string       `json:"extension_author"`
+	Commands        []extCommand `json:"commands"`
 	// v1 single-command fields:
 	CommandName string    `json:"command_name"`
 	Entrypoint  string    `json:"entrypoint"`
@@ -99,6 +101,8 @@ func (c *extCommand) fileFor(goos, goarch string) string {
 type ExtCommandView struct {
 	Command      string `json:"command"`
 	Extension    string `json:"extension"`
+	Version      string `json:"version"`
+	Author       string `json:"author"`
 	Help         string `json:"help"`
 	IsBOF        bool   `json:"isBof"`
 	Args         string `json:"args"`
@@ -165,6 +169,8 @@ func (a *App) ListInstalledExtensions() ([]ExtCommandView, error) {
 			out = append(out, ExtCommandView{
 				Command:      c.CommandName,
 				Extension:    m.Name,
+				Version:      m.Version,
+				Author:       m.ExtensionAuthor,
 				Help:         c.Help,
 				IsBOF:        isBOF,
 				Args:         strings.Join(argNames, " "),
