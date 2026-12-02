@@ -44,8 +44,10 @@ jobs:
             platform: darwin/amd64
             tags: ""
             package: darwin
+          # Both macOS architectures build on the Intel image. Wails cross-compiles
+          # darwin/arm64 with the same Xcode SDK used by darwin/universal.
           - name: darwin-arm64
-            os: macos-latest
+            os: macos-15-intel
             platform: darwin/arm64
             tags: ""
             package: darwin
