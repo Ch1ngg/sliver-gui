@@ -16,9 +16,17 @@ export function AppVersion():Promise<main.BuildInfo>;
 
 export function ArmoryInstall(arg1:string):Promise<void>;
 
+export function ArmoryInstallBundle(arg1:string):Promise<void>;
+
+export function ArmoryInstallPackage(arg1:string,arg2:boolean):Promise<void>;
+
 export function ArmoryList():Promise<Array<main.ArmoryPackage>>;
 
 export function ArmoryRemove(arg1:string):Promise<void>;
+
+export function ArmorySnapshot(arg1:boolean):Promise<main.ArmorySnapshot>;
+
+export function ArmorySources():Promise<Array<main.ArmorySource>>;
 
 export function AuditLogPath():Promise<string>;
 
@@ -31,6 +39,10 @@ export function ChangeDir(arg1:string,arg2:string):Promise<string>;
 export function Chmod(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function ChooseCertificatePair():Promise<main.CertificatePairSelection>;
+
+export function ChooseGeoIPDatabase():Promise<main.GeoIPStatus>;
+
+export function ChooseLocalDirectory(arg1:string):Promise<string>;
 
 export function ChooseLocalFile(arg1:string):Promise<string>;
 
@@ -86,11 +98,17 @@ export function ExecuteBeaconCommand(arg1:string,arg2:string):Promise<main.Beaco
 
 export function ExecuteBeaconCommandAsync(arg1:string,arg2:string):Promise<main.BeaconTaskResult>;
 
+export function ExecuteChildren(arg1:string,arg2:boolean):Promise<Array<main.ExecuteChildView>>;
+
 export function ExecuteCommand(arg1:string,arg2:string):Promise<main.ExecResult>;
 
 export function ExecuteShellcode(arg1:string,arg2:string,arg3:number):Promise<main.AssemblyResult>;
 
 export function ExecuteWindowsAdvanced(arg1:string,arg2:string,arg3:Array<string>,arg4:boolean,arg5:boolean,arg6:number):Promise<main.ExecResult>;
+
+export function ExportHTTPC2Profile(arg1:string):Promise<string>;
+
+export function FetchLoot(arg1:string):Promise<main.LootContentView>;
 
 export function FileBrowserDelete(arg1:string,arg2:string):Promise<void>;
 
@@ -107,6 +125,8 @@ export function GenerateReport():Promise<string>;
 export function GenerateUniqueWGIP():Promise<string>;
 
 export function GenerateWGClientConfig():Promise<main.WGClientConfigView>;
+
+export function GeoIPStatus():Promise<main.GeoIPStatus>;
 
 export function GetAgentIPs(arg1:string):Promise<main.AgentIPs>;
 
@@ -158,6 +178,8 @@ export function ImpersonateUser(arg1:string,arg2:string):Promise<void>;
 
 export function ImportConfig(arg1:string):Promise<main.SavedConfig>;
 
+export function InstallExtension(arg1:string,arg2:boolean):Promise<string>;
+
 export function InteractiveBeacon(arg1:string):Promise<void>;
 
 export function KillBeacon(arg1:string):Promise<void>;
@@ -185,6 +207,8 @@ export function ListCreds():Promise<Array<main.CredView>>;
 export function ListFiles(arg1:string,arg2:string):Promise<main.LsResult>;
 
 export function ListHTTPC2Profiles():Promise<Array<main.HTTPC2View>>;
+
+export function ListHTTPStaging():Promise<Array<main.HTTPStagingView>>;
 
 export function ListHosts():Promise<Array<main.HostView>>;
 
@@ -230,6 +254,8 @@ export function ListWebsites():Promise<Array<main.WebsiteView>>;
 
 export function ListenerC2Options():Promise<Array<string>>;
 
+export function LookupIPLocation(arg1:string):Promise<main.GeoIPLocation>;
+
 export function LootFile(arg1:string,arg2:string):Promise<void>;
 
 export function MakeDirectory(arg1:string,arg2:string):Promise<void>;
@@ -264,6 +290,8 @@ export function ProcessBrowserList(arg1:string):Promise<main.ProcessBrowserResul
 
 export function ProcessDump(arg1:string,arg2:number):Promise<main.TransferResult>;
 
+export function ReadHTTPC2ProfileFile(arg1:string):Promise<main.HTTPC2ProfileFile>;
+
 export function ReadRemoteFile(arg1:string,arg2:string):Promise<string>;
 
 export function ReadWebsiteContent(arg1:string,arg2:string):Promise<string>;
@@ -271,6 +299,8 @@ export function ReadWebsiteContent(arg1:string,arg2:string):Promise<string>;
 export function RecentAudit(arg1:number):Promise<Array<main.auditEntry>>;
 
 export function ReconfigureBeacon(arg1:string,arg2:number,arg3:number):Promise<void>;
+
+export function RefreshArmory():Promise<main.ArmorySnapshot>;
 
 export function RegenerateBuild(arg1:string):Promise<main.TransferResult>;
 
@@ -289,6 +319,10 @@ export function RegistryReadHiveExport(arg1:string,arg2:string,arg3:string):Prom
 export function RegistryReadValue(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
 
 export function RegistryWriteValue(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<void>;
+
+export function RemoveArmorySource(arg1:string):Promise<void>;
+
+export function RemoveExtension(arg1:string):Promise<void>;
 
 export function RemoveFile(arg1:string,arg2:string):Promise<void>;
 
@@ -325,6 +359,8 @@ export function RunExecute(arg1:string,arg2:string,arg3:Array<string>):Promise<m
 export function RunExtension(arg1:string,arg2:string,arg3:Array<string>):Promise<string>;
 
 export function SSHExec(arg1:string,arg2:string,arg3:number,arg4:string,arg5:string,arg6:string):Promise<main.SSHResult>;
+
+export function SaveArmorySource(arg1:main.ArmorySourceInput):Promise<void>;
 
 export function SaveHTTPC2Profile(arg1:string,arg2:boolean):Promise<void>;
 
@@ -403,6 +439,8 @@ export function ServiceDetail(arg1:string,arg2:string,arg3:string):Promise<main.
 export function SetEnvVar(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SetLanguage(arg1:string):Promise<void>;
+
+export function SetStagedBuilds(arg1:Array<string>):Promise<void>;
 
 export function Sideload(arg1:string,arg2:string,arg3:string,arg4:string):Promise<main.AssemblyResult>;
 

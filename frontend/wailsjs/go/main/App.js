@@ -30,12 +30,28 @@ export function ArmoryInstall(arg1) {
   return window['go']['main']['App']['ArmoryInstall'](arg1);
 }
 
+export function ArmoryInstallBundle(arg1) {
+  return window['go']['main']['App']['ArmoryInstallBundle'](arg1);
+}
+
+export function ArmoryInstallPackage(arg1, arg2) {
+  return window['go']['main']['App']['ArmoryInstallPackage'](arg1, arg2);
+}
+
 export function ArmoryList() {
   return window['go']['main']['App']['ArmoryList']();
 }
 
 export function ArmoryRemove(arg1) {
   return window['go']['main']['App']['ArmoryRemove'](arg1);
+}
+
+export function ArmorySnapshot(arg1) {
+  return window['go']['main']['App']['ArmorySnapshot'](arg1);
+}
+
+export function ArmorySources() {
+  return window['go']['main']['App']['ArmorySources']();
 }
 
 export function AuditLogPath() {
@@ -60,6 +76,14 @@ export function Chmod(arg1, arg2, arg3) {
 
 export function ChooseCertificatePair() {
   return window['go']['main']['App']['ChooseCertificatePair']();
+}
+
+export function ChooseGeoIPDatabase() {
+  return window['go']['main']['App']['ChooseGeoIPDatabase']();
+}
+
+export function ChooseLocalDirectory(arg1) {
+  return window['go']['main']['App']['ChooseLocalDirectory'](arg1);
 }
 
 export function ChooseLocalFile(arg1) {
@@ -170,6 +194,10 @@ export function ExecuteBeaconCommandAsync(arg1, arg2) {
   return window['go']['main']['App']['ExecuteBeaconCommandAsync'](arg1, arg2);
 }
 
+export function ExecuteChildren(arg1, arg2) {
+  return window['go']['main']['App']['ExecuteChildren'](arg1, arg2);
+}
+
 export function ExecuteCommand(arg1, arg2) {
   return window['go']['main']['App']['ExecuteCommand'](arg1, arg2);
 }
@@ -180,6 +208,14 @@ export function ExecuteShellcode(arg1, arg2, arg3) {
 
 export function ExecuteWindowsAdvanced(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['main']['App']['ExecuteWindowsAdvanced'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function ExportHTTPC2Profile(arg1) {
+  return window['go']['main']['App']['ExportHTTPC2Profile'](arg1);
+}
+
+export function FetchLoot(arg1) {
+  return window['go']['main']['App']['FetchLoot'](arg1);
 }
 
 export function FileBrowserDelete(arg1, arg2) {
@@ -212,6 +248,10 @@ export function GenerateUniqueWGIP() {
 
 export function GenerateWGClientConfig() {
   return window['go']['main']['App']['GenerateWGClientConfig']();
+}
+
+export function GeoIPStatus() {
+  return window['go']['main']['App']['GeoIPStatus']();
 }
 
 export function GetAgentIPs(arg1) {
@@ -314,6 +354,10 @@ export function ImportConfig(arg1) {
   return window['go']['main']['App']['ImportConfig'](arg1);
 }
 
+export function InstallExtension(arg1, arg2) {
+  return window['go']['main']['App']['InstallExtension'](arg1, arg2);
+}
+
 export function InteractiveBeacon(arg1) {
   return window['go']['main']['App']['InteractiveBeacon'](arg1);
 }
@@ -368,6 +412,10 @@ export function ListFiles(arg1, arg2) {
 
 export function ListHTTPC2Profiles() {
   return window['go']['main']['App']['ListHTTPC2Profiles']();
+}
+
+export function ListHTTPStaging() {
+  return window['go']['main']['App']['ListHTTPStaging']();
 }
 
 export function ListHosts() {
@@ -458,6 +506,10 @@ export function ListenerC2Options() {
   return window['go']['main']['App']['ListenerC2Options']();
 }
 
+export function LookupIPLocation(arg1) {
+  return window['go']['main']['App']['LookupIPLocation'](arg1);
+}
+
 export function LootFile(arg1, arg2) {
   return window['go']['main']['App']['LootFile'](arg1, arg2);
 }
@@ -526,6 +578,10 @@ export function ProcessDump(arg1, arg2) {
   return window['go']['main']['App']['ProcessDump'](arg1, arg2);
 }
 
+export function ReadHTTPC2ProfileFile(arg1) {
+  return window['go']['main']['App']['ReadHTTPC2ProfileFile'](arg1);
+}
+
 export function ReadRemoteFile(arg1, arg2) {
   return window['go']['main']['App']['ReadRemoteFile'](arg1, arg2);
 }
@@ -540,6 +596,10 @@ export function RecentAudit(arg1) {
 
 export function ReconfigureBeacon(arg1, arg2, arg3) {
   return window['go']['main']['App']['ReconfigureBeacon'](arg1, arg2, arg3);
+}
+
+export function RefreshArmory() {
+  return window['go']['main']['App']['RefreshArmory']();
 }
 
 export function RegenerateBuild(arg1) {
@@ -576,6 +636,14 @@ export function RegistryReadValue(arg1, arg2, arg3, arg4) {
 
 export function RegistryWriteValue(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['RegistryWriteValue'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function RemoveArmorySource(arg1) {
+  return window['go']['main']['App']['RemoveArmorySource'](arg1);
+}
+
+export function RemoveExtension(arg1) {
+  return window['go']['main']['App']['RemoveExtension'](arg1);
 }
 
 export function RemoveFile(arg1, arg2) {
@@ -648,6 +716,10 @@ export function RunExtension(arg1, arg2, arg3) {
 
 export function SSHExec(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['main']['App']['SSHExec'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function SaveArmorySource(arg1) {
+  return window['go']['main']['App']['SaveArmorySource'](arg1);
 }
 
 export function SaveHTTPC2Profile(arg1, arg2) {
@@ -804,6 +876,10 @@ export function SetEnvVar(arg1, arg2, arg3) {
 
 export function SetLanguage(arg1) {
   return window['go']['main']['App']['SetLanguage'](arg1);
+}
+
+export function SetStagedBuilds(arg1) {
+  return window['go']['main']['App']['SetStagedBuilds'](arg1);
 }
 
 export function Sideload(arg1, arg2, arg3, arg4) {

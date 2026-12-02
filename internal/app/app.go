@@ -36,6 +36,12 @@ type App struct {
 	shells   map[string]*shellHandle      // tunnelID -> interactive shell
 
 	audit *auditLogger // operator action log (~/.sliver-gui/audit.log)
+
+	armoryMu          sync.Mutex
+	armoryCatalog     []armoryCatalogEntry
+	armoryBundles     []ArmoryBundle
+	armoryRefreshedAt string
+	armorySourceErrs  map[string]string
 }
 
 func NewApp() *App {

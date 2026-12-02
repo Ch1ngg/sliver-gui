@@ -7,13 +7,89 @@ type AgentIPs struct {
 	Error      string `json:"error,omitempty"`
 }
 
+type ArmoryTarget struct {
+	OS   string `json:"os"`
+	Arch string `json:"arch"`
+}
+
 type ArmoryPackage struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	URL         string `json:"url"`
-	Stars       int    `json:"stars"`
-	Type        string `json:"type"`
-	Installed   bool   `json:"installed"`
+	ID               string         `json:"id"`
+	SourceID         string         `json:"sourceId"`
+	SourceName       string         `json:"sourceName"`
+	Name             string         `json:"name"`
+	CommandName      string         `json:"commandName"`
+	CommandNames     []string       `json:"commandNames"`
+	RepoURL          string         `json:"repoUrl"`
+	PublicKey        string         `json:"publicKey"`
+	Kind             string         `json:"kind"`
+	Version          string         `json:"version"`
+	Description      string         `json:"description"`
+	OriginalAuthor   string         `json:"originalAuthor,omitempty"`
+	ExtensionAuthor  string         `json:"extensionAuthor,omitempty"`
+	Targets          []ArmoryTarget `json:"targets"`
+	Installed        bool           `json:"installed"`
+	InstalledID      string         `json:"installedId,omitempty"`
+	InstalledVersion string         `json:"installedVersion,omitempty"`
+	UpdateAvailable  bool           `json:"updateAvailable"`
+	Error            string         `json:"error,omitempty"`
+}
+
+type ArmoryBundle struct {
+	ID          string   `json:"id"`
+	SourceID    string   `json:"sourceId"`
+	SourceName  string   `json:"sourceName"`
+	Name        string   `json:"name"`
+	Packages    []string `json:"packages"`
+	Installed   int      `json:"installed"`
+	UpdateCount int      `json:"updateCount"`
+}
+
+type ArmoryInstalled struct {
+	ID              string         `json:"id"`
+	Name            string         `json:"name"`
+	Directory       string         `json:"directory"`
+	Kind            string         `json:"kind"`
+	Version         string         `json:"version"`
+	Description     string         `json:"description"`
+	OriginalAuthor  string         `json:"originalAuthor,omitempty"`
+	ExtensionAuthor string         `json:"extensionAuthor,omitempty"`
+	CommandNames    []string       `json:"commandNames"`
+	Targets         []ArmoryTarget `json:"targets"`
+	RepoURL         string         `json:"repoUrl"`
+	InstallPath     string         `json:"installPath"`
+	PackageID       string         `json:"packageId,omitempty"`
+	UpdateAvailable bool           `json:"updateAvailable"`
+	SourceName      string         `json:"sourceName,omitempty"`
+}
+
+type ArmorySource struct {
+	ID                      string `json:"id"`
+	Name                    string `json:"name"`
+	RepoURL                 string `json:"repoUrl"`
+	PublicKey               string `json:"publicKey"`
+	Enabled                 bool   `json:"enabled"`
+	HasAuthorization        bool   `json:"hasAuthorization"`
+	HasAuthorizationCommand bool   `json:"hasAuthorizationCommand"`
+	Error                   string `json:"error,omitempty"`
+}
+
+type ArmorySourceInput struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	RepoURL       string `json:"repoUrl"`
+	PublicKey     string `json:"publicKey"`
+	Enabled       bool   `json:"enabled"`
+	Authorization string `json:"authorization"`
+}
+
+type ArmorySnapshot struct {
+	RootPath    string            `json:"rootPath"`
+	Sources     []ArmorySource    `json:"sources"`
+	Installed   []ArmoryInstalled `json:"installed"`
+	Packages    []ArmoryPackage   `json:"packages"`
+	Bundles     []ArmoryBundle    `json:"bundles"`
+	RefreshedAt string            `json:"refreshedAt,omitempty"`
+	Warnings    []string          `json:"warnings"`
 }
 
 type AssemblyResult struct {

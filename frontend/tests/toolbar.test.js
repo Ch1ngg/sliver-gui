@@ -75,6 +75,9 @@ test('toolbar keeps common views visible and expands the rest from More', () => 
   click(toolbar.views.find(view => view.dataset.view === 'sessions'));
   assert.deepEqual(toolbar.calls.slice(-2), [['hideModal'], ['filter', 'session']]);
   assert.equal(toolbar.moreBtn.classList.contains('active'), false);
+
+  click(toolbar.views.find(view => view.dataset.view === 'extensions'));
+  assert.equal(toolbar.moreBtn.classList.contains('active'), false, 'Extensions lives in the primary toolbar');
 });
 
 test('clicking outside or pressing Escape closes the More menu', () => {

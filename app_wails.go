@@ -637,21 +637,6 @@ func convertIOCEntryFromGUI(v gui.IOCEntry) IOCEntry {
 	return IOCEntry(v)
 }
 
-func convertArmoryPackageFromGUI(v gui.ArmoryPackage) ArmoryPackage {
-	return ArmoryPackage(v)
-}
-
-func convertArmoryPackageFromGUISlice(v []gui.ArmoryPackage) []ArmoryPackage {
-	if v == nil {
-		return nil
-	}
-	out := make([]ArmoryPackage, len(v))
-	for i := range v {
-		out[i] = convertArmoryPackageFromGUI(v[i])
-	}
-	return out
-}
-
 func convertParsedCredentialToGUI(v ParsedCredential) gui.ParsedCredential {
 	return gui.ParsedCredential(v)
 }
@@ -1526,4 +1511,134 @@ func convertStartMTLSReqToGUI(v StartMTLSReq) gui.StartMTLSReq {
 
 func convertStartWGReqToGUI(v StartWGReq) gui.StartWGReq {
 	return gui.StartWGReq(v)
+}
+
+func (a *App) ArmorySnapshot(forceRefresh bool) (ArmorySnapshot, error) {
+	v0, v1 := a.App.ArmorySnapshot(forceRefresh)
+	return convertArmorySnapshotFromGUI(v0), v1
+}
+
+func (a *App) RefreshArmory() (ArmorySnapshot, error) {
+	v0, v1 := a.App.RefreshArmory()
+	return convertArmorySnapshotFromGUI(v0), v1
+}
+
+func (a *App) ArmorySources() ([]ArmorySource, error) {
+	v0, v1 := a.App.ArmorySources()
+	return convertArmorySourcesFromGUI(v0), v1
+}
+
+func (a *App) SaveArmorySource(input ArmorySourceInput) error {
+	return a.App.SaveArmorySource(gui.ArmorySourceInput(input))
+}
+
+func (a *App) RemoveArmorySource(id string) error {
+	return a.App.RemoveArmorySource(id)
+}
+
+func (a *App) ArmoryInstallPackage(packageRef string, replace bool) error {
+	return a.App.ArmoryInstallPackage(packageRef, replace)
+}
+
+func (a *App) ArmoryInstallBundle(bundleID string) error {
+	return a.App.ArmoryInstallBundle(bundleID)
+}
+
+func convertArmoryPackageFromGUI(v gui.ArmoryPackage) ArmoryPackage {
+	out := ArmoryPackage{
+		ID: v.ID, SourceID: v.SourceID, SourceName: v.SourceName, Name: v.Name,
+		CommandName: v.CommandName, CommandNames: v.CommandNames, RepoURL: v.RepoURL,
+		PublicKey: v.PublicKey, Kind: v.Kind, Version: v.Version, Description: v.Description,
+		OriginalAuthor: v.OriginalAuthor, ExtensionAuthor: v.ExtensionAuthor,
+		Targets: convertArmoryTargetsFromGUI(v.Targets), Installed: v.Installed,
+		InstalledID: v.InstalledID, InstalledVersion: v.InstalledVersion,
+		UpdateAvailable: v.UpdateAvailable, Error: v.Error,
+	}
+	return out
+}
+
+func convertArmoryTargetsFromGUI(v []gui.ArmoryTarget) []ArmoryTarget {
+	if v == nil {
+		return nil
+	}
+	out := make([]ArmoryTarget, len(v))
+	for i := range v {
+		out[i] = ArmoryTarget{OS: v[i].OS, Arch: v[i].Arch}
+	}
+	return out
+}
+
+func convertArmorySnapshotFromGUI(v gui.ArmorySnapshot) ArmorySnapshot {
+	out := ArmorySnapshot{
+		RootPath: v.RootPath, RefreshedAt: v.RefreshedAt, Warnings: v.Warnings,
+	}
+	if v.Sources != nil {
+		out.Sources = make([]ArmorySource, len(v.Sources))
+		for i := range v.Sources {
+			s := v.Sources[i]
+			out.Sources[i] = ArmorySource{
+				ID: s.ID, Name: s.Name, RepoURL: s.RepoURL, PublicKey: s.PublicKey,
+				Enabled: s.Enabled, HasAuthorization: s.HasAuthorization,
+				HasAuthorizationCommand: s.HasAuthorizationCommand, Error: s.Error,
+			}
+		}
+	}
+	if v.Installed != nil {
+		out.Installed = make([]ArmoryInstalled, len(v.Installed))
+		for i := range v.Installed {
+			item := v.Installed[i]
+			out.Installed[i] = ArmoryInstalled{
+				ID: item.ID, Name: item.Name, Directory: item.Directory, Kind: item.Kind,
+				Version: item.Version, Description: item.Description,
+				OriginalAuthor: item.OriginalAuthor, ExtensionAuthor: item.ExtensionAuthor,
+				CommandNames: item.CommandNames, Targets: convertArmoryTargetsFromGUI(item.Targets),
+				RepoURL: item.RepoURL, InstallPath: item.InstallPath, PackageID: item.PackageID,
+				UpdateAvailable: item.UpdateAvailable, SourceName: item.SourceName,
+			}
+		}
+	}
+	if v.Packages != nil {
+		out.Packages = make([]ArmoryPackage, len(v.Packages))
+		for i := range v.Packages {
+			out.Packages[i] = convertArmoryPackageFromGUI(v.Packages[i])
+		}
+	}
+	if v.Bundles != nil {
+		out.Bundles = make([]ArmoryBundle, len(v.Bundles))
+		for i := range v.Bundles {
+			b := v.Bundles[i]
+			out.Bundles[i] = ArmoryBundle{
+				ID: b.ID, SourceID: b.SourceID, SourceName: b.SourceName, Name: b.Name,
+				Packages: b.Packages, Installed: b.Installed, UpdateCount: b.UpdateCount,
+			}
+		}
+	}
+	return out
+}
+
+func convertArmorySourcesFromGUI(v []gui.ArmorySource) []ArmorySource {
+	if v == nil {
+		return nil
+	}
+	out := make([]ArmorySource, len(v))
+	for i := range v {
+		s := v[i]
+		out[i] = ArmorySource{
+			ID: s.ID, Name: s.Name, RepoURL: s.RepoURL, PublicKey: s.PublicKey,
+			Enabled: s.Enabled, HasAuthorization: s.HasAuthorization,
+			HasAuthorizationCommand: s.HasAuthorizationCommand, Error: s.Error,
+		}
+	}
+	return out
+}
+
+func convertArmoryPackageFromGUISlice(v []gui.ArmoryPackage) []ArmoryPackage {
+	if v == nil {
+		return nil
+	}
+	out := make([]ArmoryPackage, len(v))
+	for i := range v {
+		out[i] = convertArmoryPackageFromGUI(v[i])
+	}
+	return out
 }

@@ -16,13 +16,122 @@ export namespace main {
 	        this.error = source["error"];
 	    }
 	}
-	export class ArmoryPackage {
+	export class ArmoryBundle {
+	    id: string;
+	    sourceId: string;
+	    sourceName: string;
 	    name: string;
+	    packages: string[];
+	    installed: number;
+	    updateCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ArmoryBundle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.sourceId = source["sourceId"];
+	        this.sourceName = source["sourceName"];
+	        this.name = source["name"];
+	        this.packages = source["packages"];
+	        this.installed = source["installed"];
+	        this.updateCount = source["updateCount"];
+	    }
+	}
+	export class ArmoryTarget {
+	    os: string;
+	    arch: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ArmoryTarget(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.os = source["os"];
+	        this.arch = source["arch"];
+	    }
+	}
+	export class ArmoryInstalled {
+	    id: string;
+	    name: string;
+	    directory: string;
+	    kind: string;
+	    version: string;
 	    description: string;
-	    url: string;
-	    stars: number;
-	    type: string;
+	    originalAuthor?: string;
+	    extensionAuthor?: string;
+	    commandNames: string[];
+	    targets: ArmoryTarget[];
+	    repoUrl: string;
+	    installPath: string;
+	    packageId?: string;
+	    updateAvailable: boolean;
+	    sourceName?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ArmoryInstalled(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.directory = source["directory"];
+	        this.kind = source["kind"];
+	        this.version = source["version"];
+	        this.description = source["description"];
+	        this.originalAuthor = source["originalAuthor"];
+	        this.extensionAuthor = source["extensionAuthor"];
+	        this.commandNames = source["commandNames"];
+	        this.targets = this.convertValues(source["targets"], ArmoryTarget);
+	        this.repoUrl = source["repoUrl"];
+	        this.installPath = source["installPath"];
+	        this.packageId = source["packageId"];
+	        this.updateAvailable = source["updateAvailable"];
+	        this.sourceName = source["sourceName"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ArmoryPackage {
+	    id: string;
+	    sourceId: string;
+	    sourceName: string;
+	    name: string;
+	    commandName: string;
+	    commandNames: string[];
+	    repoUrl: string;
+	    publicKey: string;
+	    kind: string;
+	    version: string;
+	    description: string;
+	    originalAuthor?: string;
+	    extensionAuthor?: string;
+	    targets: ArmoryTarget[];
 	    installed: boolean;
+	    installedId?: string;
+	    installedVersion?: string;
+	    updateAvailable: boolean;
+	    error?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ArmoryPackage(source);
@@ -30,14 +139,137 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.sourceId = source["sourceId"];
+	        this.sourceName = source["sourceName"];
 	        this.name = source["name"];
+	        this.commandName = source["commandName"];
+	        this.commandNames = source["commandNames"];
+	        this.repoUrl = source["repoUrl"];
+	        this.publicKey = source["publicKey"];
+	        this.kind = source["kind"];
+	        this.version = source["version"];
 	        this.description = source["description"];
-	        this.url = source["url"];
-	        this.stars = source["stars"];
-	        this.type = source["type"];
+	        this.originalAuthor = source["originalAuthor"];
+	        this.extensionAuthor = source["extensionAuthor"];
+	        this.targets = this.convertValues(source["targets"], ArmoryTarget);
 	        this.installed = source["installed"];
+	        this.installedId = source["installedId"];
+	        this.installedVersion = source["installedVersion"];
+	        this.updateAvailable = source["updateAvailable"];
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ArmorySource {
+	    id: string;
+	    name: string;
+	    repoUrl: string;
+	    publicKey: string;
+	    enabled: boolean;
+	    hasAuthorization: boolean;
+	    hasAuthorizationCommand: boolean;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ArmorySource(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.repoUrl = source["repoUrl"];
+	        this.publicKey = source["publicKey"];
+	        this.enabled = source["enabled"];
+	        this.hasAuthorization = source["hasAuthorization"];
+	        this.hasAuthorizationCommand = source["hasAuthorizationCommand"];
+	        this.error = source["error"];
 	    }
 	}
+	export class ArmorySnapshot {
+	    rootPath: string;
+	    sources: ArmorySource[];
+	    installed: ArmoryInstalled[];
+	    packages: ArmoryPackage[];
+	    bundles: ArmoryBundle[];
+	    refreshedAt?: string;
+	    warnings: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ArmorySnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rootPath = source["rootPath"];
+	        this.sources = this.convertValues(source["sources"], ArmorySource);
+	        this.installed = this.convertValues(source["installed"], ArmoryInstalled);
+	        this.packages = this.convertValues(source["packages"], ArmoryPackage);
+	        this.bundles = this.convertValues(source["bundles"], ArmoryBundle);
+	        this.refreshedAt = source["refreshedAt"];
+	        this.warnings = source["warnings"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class ArmorySourceInput {
+	    id: string;
+	    name: string;
+	    repoUrl: string;
+	    publicKey: string;
+	    enabled: boolean;
+	    authorization: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ArmorySourceInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.repoUrl = source["repoUrl"];
+	        this.publicKey = source["publicKey"];
+	        this.enabled = source["enabled"];
+	        this.authorization = source["authorization"];
+	    }
+	}
+	
 	export class AssemblyResult {
 	    output: string;
 	    error?: string;
@@ -154,7 +386,10 @@ export namespace main {
 	    goarch: string;
 	    format: string;
 	    debug: boolean;
+	    mode: string;
 	    c2Urls: string[];
+	    staged: boolean;
+	    resourceId: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new BuildView(source);
@@ -167,7 +402,10 @@ export namespace main {
 	        this.goarch = source["goarch"];
 	        this.format = source["format"];
 	        this.debug = source["debug"];
+	        this.mode = source["mode"];
 	        this.c2Urls = source["c2Urls"];
+	        this.staged = source["staged"];
+	        this.resourceId = source["resourceId"];
 	    }
 	}
 	export class BuilderView {
@@ -384,9 +622,39 @@ export namespace main {
 	        this.error = source["error"];
 	    }
 	}
+	export class ExecuteChildView {
+	    pid: number;
+	    path: string;
+	    args: string[];
+	    state: string;
+	    exitCode: number;
+	    started: string;
+	    stdout: string;
+	    stderr: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExecuteChildView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pid = source["pid"];
+	        this.path = source["path"];
+	        this.args = source["args"];
+	        this.state = source["state"];
+	        this.exitCode = source["exitCode"];
+	        this.started = source["started"];
+	        this.stdout = source["stdout"];
+	        this.stderr = source["stderr"];
+	        this.error = source["error"];
+	    }
+	}
 	export class ExtCommandView {
 	    command: string;
 	    extension: string;
+	    version: string;
+	    author: string;
 	    help: string;
 	    isBof: boolean;
 	    args: string;
@@ -400,6 +668,8 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.command = source["command"];
 	        this.extension = source["extension"];
+	        this.version = source["version"];
+	        this.author = source["author"];
 	        this.help = source["help"];
 	        this.isBof = source["isBof"];
 	        this.args = source["args"];
@@ -666,6 +936,76 @@ export namespace main {
 	        this.error = source["error"];
 	    }
 	}
+	export class GeoIPLocation {
+	    ip: string;
+	    kind: string;
+	    found: boolean;
+	    country?: string;
+	    countryCode?: string;
+	    region?: string;
+	    regionCode?: string;
+	    city?: string;
+	    latitude?: number;
+	    longitude?: number;
+	    timezone?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new GeoIPLocation(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.kind = source["kind"];
+	        this.found = source["found"];
+	        this.country = source["country"];
+	        this.countryCode = source["countryCode"];
+	        this.region = source["region"];
+	        this.regionCode = source["regionCode"];
+	        this.city = source["city"];
+	        this.latitude = source["latitude"];
+	        this.longitude = source["longitude"];
+	        this.timezone = source["timezone"];
+	    }
+	}
+	export class GeoIPStatus {
+	    configured: boolean;
+	    available: boolean;
+	    path?: string;
+	    source: string;
+	    databaseType?: string;
+	    buildTime?: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new GeoIPStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.configured = source["configured"];
+	        this.available = source["available"];
+	        this.path = source["path"];
+	        this.source = source["source"];
+	        this.databaseType = source["databaseType"];
+	        this.buildTime = source["buildTime"];
+	        this.error = source["error"];
+	    }
+	}
+	export class HTTPC2ProfileFile {
+	    name: string;
+	    profileJson: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HTTPC2ProfileFile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.profileJson = source["profileJson"];
+	    }
+	}
 	export class HTTPC2View {
 	    name: string;
 	    id: string;
@@ -682,6 +1022,40 @@ export namespace main {
 	        this.created = source["created"];
 	    }
 	}
+	export class HTTPStagingView {
+	    name: string;
+	    resourceId: number;
+	    urls: string[];
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HTTPStagingView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.resourceId = source["resourceId"];
+	        this.urls = source["urls"];
+	        this.error = source["error"];
+	    }
+	}
+	export class HostIOCView {
+	    id: string;
+	    path: string;
+	    fileHash: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HostIOCView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.path = source["path"];
+	        this.fileHash = source["fileHash"];
+	    }
+	}
 	export class HostView {
 	    id: string;
 	    hostname: string;
@@ -689,6 +1063,7 @@ export namespace main {
 	    uuid: string;
 	    locale: string;
 	    firstSeen: string;
+	    iocs: HostIOCView[];
 	
 	    static createFrom(source: any = {}) {
 	        return new HostView(source);
@@ -702,7 +1077,26 @@ export namespace main {
 	        this.uuid = source["uuid"];
 	        this.locale = source["locale"];
 	        this.firstSeen = source["firstSeen"];
+	        this.iocs = this.convertValues(source["iocs"], HostIOCView);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class IOCEntry {
 	    id: number;
@@ -824,6 +1218,32 @@ export namespace main {
 	        this.aesKey = source["aesKey"];
 	        this.aesIv = source["aesIv"];
 	        this.rc4Key = source["rc4Key"];
+	    }
+	}
+	export class LootContentView {
+	    id: string;
+	    name: string;
+	    fileName: string;
+	    type: string;
+	    size: number;
+	    text: string;
+	    binary: boolean;
+	    truncated: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LootContentView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.fileName = source["fileName"];
+	        this.type = source["type"];
+	        this.size = source["size"];
+	        this.text = source["text"];
+	        this.binary = source["binary"];
+	        this.truncated = source["truncated"];
 	    }
 	}
 	export class LootView {

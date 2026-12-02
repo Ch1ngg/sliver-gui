@@ -2160,7 +2160,7 @@ async function openInteractiveShell(agentId, obj) {
 function encodeB64(str){ return btoa(unescape(encodeURIComponent(str))); }
 
 // ── Toolbar nav (views in bottom panel for non-agent views) ────────────────
-const TOOLBAR_MORE_VIEWS = new Set(['profiles', 'events', 'loot', 'creds', 'hosts', 'operators', 'scripts', 'extensions', 'iocs', 'report', 'c2profiles']);
+const TOOLBAR_MORE_VIEWS = new Set(['profiles', 'events', 'loot', 'creds', 'hosts', 'operators', 'scripts', 'iocs', 'report', 'c2profiles']);
 const toolbarMoreBtn = document.getElementById('toolbar-more-btn');
 const toolbarMoreMenu = document.getElementById('toolbar-more-menu');
 let activeToolbarView = '';
@@ -3170,7 +3170,7 @@ async function runServerCmd(raw) {
         if (!pkgs.length) return appendServer('no armory packages available', 'info');
         let out = `${'NAME'.padEnd(28)}${'TYPE'.padEnd(11)}${'INSTALLED'.padEnd(11)}DESCRIPTION
 `;
-        pkgs.forEach(p => { out += `${(p.name||'').slice(0,27).padEnd(28)}${(p.type||'').padEnd(11)}${(p.installed?'yes':'no').padEnd(11)}${(p.description||'').slice(0,50)}
+        pkgs.forEach(p => { out += `${(p.name||'').slice(0,27).padEnd(28)}${(p.kind||'').padEnd(11)}${(p.installed?'yes':'no').padEnd(11)}${(p.description||'').slice(0,50)}
 `; });
         return appendServer(out.trimEnd(), 'info');
       }
