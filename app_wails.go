@@ -1162,7 +1162,16 @@ func convertHTTPC2ViewFromGUISlice(v []gui.HTTPC2View) []HTTPC2View {
 }
 
 func convertHostViewFromGUI(v gui.HostView) HostView {
-	return HostView(v)
+	out := HostView{
+		ID: v.ID, Hostname: v.Hostname, OS: v.OS, UUID: v.UUID, Locale: v.Locale, FirstSeen: v.FirstSeen,
+	}
+	if v.IOCs != nil {
+		out.IOCs = make([]HostIOCView, len(v.IOCs))
+		for i := range v.IOCs {
+			out.IOCs[i] = HostIOCView(v.IOCs[i])
+		}
+	}
+	return out
 }
 
 func convertHostViewFromGUISlice(v []gui.HostView) []HostView {

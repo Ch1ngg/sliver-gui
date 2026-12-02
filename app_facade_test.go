@@ -166,6 +166,14 @@ func TestConvertWebsiteDetailFromGUI(t *testing.T) {
 	}
 }
 
+func TestConvertHostViewFromGUI(t *testing.T) {
+	input := gui.HostView{ID: "host-1", Hostname: "host", IOCs: []gui.HostIOCView{{ID: "ioc-1", Path: "C:\\tmp\\a.exe", FileHash: "hash"}}}
+	want := HostView{ID: "host-1", Hostname: "host", IOCs: []HostIOCView{{ID: "ioc-1", Path: "C:\\tmp\\a.exe", FileHash: "hash"}}}
+	if got := convertHostViewFromGUI(input); !reflect.DeepEqual(got, want) {
+		t.Fatalf("convertHostViewFromGUI() = %#v, want %#v", got, want)
+	}
+}
+
 func TestConvertHTTPStagingViewFromGUI(t *testing.T) {
 	input := []gui.HTTPStagingView{{
 		Name:       "staged-build",

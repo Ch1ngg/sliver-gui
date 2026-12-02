@@ -2985,7 +2985,7 @@ const SERVER_HELP = `Server console — runs teamserver commands (NOT on a targe
   jobs kill <id>           kill a listener/job
   operators | players      list operators
   loot [rm <id> | rename <id> <name> | fetch <id>]   list / remove / rename / view loot
-  hosts [rm <id> | ioc-rm <ioc-id>]     list / remove hosts / remove host IOC
+  hosts [rm <id> | iocs <host-id> | ioc-rm <ioc-id>]   list / inspect / remove hosts and host IOCs
   creds [add <u> <p> | rm <id>]   list / add / remove credentials
   builds                   list implant builds
   regenerate <name>        re-download a previous build
@@ -3226,8 +3226,15 @@ async function runServerCmd(raw) {
         if (args[0] === 'rm') { await App().DeleteHost(args[1]); return appendServer(`[+] host ${args[1]} removed`, 'info'); }
         if (args[0] === 'ioc-rm') { if (!args[1]) return appendServer('usage: hosts ioc-rm <ioc-id> [path] [filehash]', 'err'); await App().RemoveHostIOC(args[1], args[2]||'', args[3]||''); return appendServer('[+] host IOC removed', 'info'); }
         const h = await App().ListHosts(); if (!h.length) return appendServer('no hosts in the database', 'info');
-        let o = 'HOSTNAME             OS                             UUID\n';
-        h.forEach(x => o += `${(x.hostname||'').slice(0,20).padEnd(21)}${(x.os||'').slice(0,30).padEnd(31)}${(x.uuid||'').slice(0,12)}\n`);
+        if (args[0] === 'iocs') {
+          if (!args[1]) return appendServer('usage: hosts iocs <host-id>', 'err');
+          const host = h.find(x => x.id === args[1] || x.id.startsWith(args[1]));
+          if (!host) return appendServer(`no host matches ${args[1]}`, 'err');
+          if (!host.iocs || !host.iocs.length) return appendServer('no IOCs tracked on host', 'info');
+          return appendServer(host.iocs.map(ioc => `${ioc.id.slice(0,12)}  ${ioc.path}  ${ioc.fileHash}`).join('\n'), 'out', true);
+        }
+        let o = 'HOSTNAME             OS                             IOCS  UUID\n';
+        h.forEach(x => o += `${(x.hostname||'').slice(0,20).padEnd(21)}${(x.os||'').slice(0,30).padEnd(31)}${String((x.iocs||[]).length).padEnd(6)}${(x.uuid||'').slice(0,12)}\n`);
         return appendServer(o.trimEnd(), 'info');
       }
       case 'creds': {
@@ -3583,11 +3590,106 @@ function openHostsPanel() {
   openViewPanel('_hosts', 'Hosts', `<div style="overflow:auto;flex:1" id="hosts-list"><div style="padding:10px;color:var(--muted)">Loading...</div></div>`);
   refreshHostsList();
 }
+
 async function refreshHostsList() {
-  const el = document.getElementById('hosts-list'); if (!el) return;
-  const hosts = await App().ListHosts().catch(() => []);
-  if (!hosts.length) { el.innerHTML = '<div style="padding:10px;color:var(--muted)">No hosts in the database.</div>'; return; }
-  el.innerHTML = hosts.map(h => `<div style="padding:5px 10px;font-size:12.5px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1;color:var(--info)" data-no-i18n>${esc(h.hostname)}</span><span style="flex:1;color:var(--muted)" data-no-i18n>${esc(h.os)}</span><span style="color:var(--muted);font-family:var(--mono)" data-no-i18n>${esc((h.uuid||'').slice(0,8))}</span><span style="color:var(--muted)" data-no-i18n>${esc(h.firstSeen)}</span><button class="btn small danger" onclick="App().DeleteHost('${esc(h.id)}').then(refreshHostsList)">Del</button></div>`).join('');
+  const el = document.getElementById('hosts-list');
+  if (!el) return;
+  let hosts;
+  try { hosts = await App().ListHosts(); }
+  catch (e) { el.innerHTML = ''; const error = document.createElement('div'); error.style.cssText = 'padding:10px;color:var(--accent)'; error.textContent = String(e); el.appendChild(error); return; }
+  if (!hosts?.length) { el.innerHTML = '<div style="padding:10px;color:var(--muted)">No hosts in the database.</div>'; return; }
+  el.innerHTML = '';
+  hosts.forEach(host => {
+    let iocs = (host.iocs || []).map(ioc => ({ ...ioc }));
+    const entry = document.createElement('div');
+    entry.style.cssText = 'border-bottom:1px solid var(--border)';
+    const row = document.createElement('div');
+    row.style.cssText = 'padding:6px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+    const name = document.createElement('span');
+    name.style.cssText = 'flex:1;min-width:140px;color:var(--info);overflow-wrap:anywhere';
+    name.dataset.noI18n = '';
+    name.textContent = host.hostname || '(no hostname)';
+    const os = document.createElement('span');
+    os.style.cssText = 'flex:1;min-width:100px;color:var(--muted)';
+    os.dataset.noI18n = '';
+    os.textContent = host.os || '';
+    const uuid = document.createElement('span');
+    uuid.style.cssText = 'color:var(--muted);font-family:var(--mono);font-size:10px';
+    uuid.dataset.noI18n = '';
+    uuid.textContent = (host.uuid || '').slice(0, 8);
+    const firstSeen = document.createElement('span');
+    firstSeen.style.cssText = 'color:var(--muted);font-size:10px';
+    firstSeen.dataset.noI18n = '';
+    firstSeen.textContent = host.firstSeen || '';
+    const iocButton = document.createElement('button');
+    iocButton.className = 'btn small';
+    iocButton.type = 'button';
+    const updateIOCCount = () => { iocButton.textContent = `IOCs (${iocs.length})`; };
+    updateIOCCount();
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'btn small danger';
+    deleteButton.type = 'button';
+    deleteButton.textContent = 'Delete';
+    const detail = document.createElement('div');
+    detail.style.cssText = 'padding:0 10px 8px 22px;display:none';
+    const renderDetail = () => {
+      detail.innerHTML = '';
+      if (!iocs.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:6px 0;color:var(--muted);font-size:11px';
+        empty.textContent = 'No IOCs tracked on host';
+        detail.appendChild(empty);
+        return;
+      }
+      const header = document.createElement('div');
+      header.style.cssText = 'display:flex;gap:10px;color:var(--cyan);font-size:10px;font-weight:700;padding:5px 0;text-transform:uppercase;letter-spacing:.4px';
+      header.textContent = 'Path — SHA-256';
+      detail.appendChild(header);
+      iocs.forEach(ioc => {
+        const iocRow = document.createElement('div');
+        iocRow.style.cssText = 'display:flex;gap:10px;align-items:center;padding:4px 0;border-top:1px solid rgba(42,46,59,.5);font-size:11px';
+        const path = document.createElement('span');
+        path.style.cssText = 'flex:1;min-width:0;font-family:var(--mono);overflow-wrap:anywhere';
+        path.dataset.noI18n = '';
+        path.textContent = ioc.path || '';
+        const hash = document.createElement('span');
+        hash.style.cssText = 'flex:1;min-width:0;color:var(--muted);font-family:var(--mono);overflow-wrap:anywhere';
+        hash.dataset.noI18n = '';
+        hash.textContent = ioc.fileHash || '';
+        const remove = document.createElement('button');
+        remove.className = 'btn small danger';
+        remove.type = 'button';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', async () => {
+          const ok = await uiConfirm(`Remove IOC from ${host.hostname || host.id}?`, { title: 'Remove IOC', okLabel: 'Remove', danger: true });
+          if (!ok) return;
+          const err = await App().RemoveHostIOC(ioc.id, ioc.path, ioc.fileHash).then(() => null).catch(e => String(e));
+          if (err) { toast('err', err); return; }
+          iocs = iocs.filter(item => item.id !== ioc.id);
+          updateIOCCount();
+          renderDetail();
+          toast('ok', 'IOC removed');
+        });
+        iocRow.append(path, hash, remove);
+        detail.appendChild(iocRow);
+      });
+    };
+    iocButton.addEventListener('click', () => {
+      renderDetail();
+      detail.style.display = detail.style.display === 'none' ? 'block' : 'none';
+    });
+    deleteButton.addEventListener('click', async () => {
+      const ok = await uiConfirm(`Delete host ${host.hostname || host.id}?`, { title: 'Delete Host', okLabel: 'Delete', danger: true });
+      if (!ok) return;
+      const err = await App().DeleteHost(host.id).then(() => null).catch(e => String(e));
+      if (err) { toast('err', err); return; }
+      toast('ok', 'Host deleted');
+      refreshHostsList();
+    });
+    row.append(name, os, uuid, firstSeen, iocButton, deleteButton);
+    entry.append(row, detail);
+    el.appendChild(entry);
+  });
 }
 
 function openBuildsPanel() {

@@ -47,13 +47,20 @@ func (a *App) RegenerateBuild(name string) TransferResult {
 	return TransferResult{Path: savePath, Bytes: int64(len(resp.File.Data))}
 }
 
+type HostIOCView struct {
+	ID       string `json:"id"`
+	Path     string `json:"path"`
+	FileHash string `json:"fileHash"`
+}
+
 type HostView struct {
-	ID        string `json:"id"`
-	Hostname  string `json:"hostname"`
-	OS        string `json:"os"`
-	UUID      string `json:"uuid"`
-	Locale    string `json:"locale"`
-	FirstSeen string `json:"firstSeen"`
+	ID        string        `json:"id"`
+	Hostname  string        `json:"hostname"`
+	OS        string        `json:"os"`
+	UUID      string        `json:"uuid"`
+	Locale    string        `json:"locale"`
+	FirstSeen string        `json:"firstSeen"`
+	IOCs      []HostIOCView `json:"iocs"`
 }
 
 func (a *App) ListHosts() ([]HostView, error) {
@@ -71,7 +78,14 @@ func (a *App) ListHosts() ([]HostView, error) {
 		if h.FirstContact > 0 {
 			fs = time.Unix(h.FirstContact, 0).Format("2006-01-02 15:04")
 		}
-		out = append(out, HostView{ID: h.ID, Hostname: h.Hostname, OS: h.OSVersion, UUID: h.HostUUID, Locale: h.Locale, FirstSeen: fs})
+		iocs := make([]HostIOCView, 0, len(h.IOCs))
+		for _, ioc := range h.IOCs {
+			if ioc == nil {
+				continue
+			}
+			iocs = append(iocs, HostIOCView{ID: ioc.ID, Path: ioc.Path, FileHash: ioc.FileHash})
+		}
+		out = append(out, HostView{ID: h.ID, Hostname: h.Hostname, OS: h.OSVersion, UUID: h.HostUUID, Locale: h.Locale, FirstSeen: fs, IOCs: iocs})
 	}
 	return out, nil
 }

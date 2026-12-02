@@ -298,13 +298,20 @@ type HTTPC2ProfileFile struct {
 	ProfileJSON string `json:"profileJson"`
 }
 
+type HostIOCView struct {
+	ID       string `json:"id"`
+	Path     string `json:"path"`
+	FileHash string `json:"fileHash"`
+}
+
 type HostView struct {
-	ID        string `json:"id"`
-	Hostname  string `json:"hostname"`
-	OS        string `json:"os"`
-	UUID      string `json:"uuid"`
-	Locale    string `json:"locale"`
-	FirstSeen string `json:"firstSeen"`
+	ID        string        `json:"id"`
+	Hostname  string        `json:"hostname"`
+	OS        string        `json:"os"`
+	UUID      string        `json:"uuid"`
+	Locale    string        `json:"locale"`
+	FirstSeen string        `json:"firstSeen"`
+	IOCs      []HostIOCView `json:"iocs"`
 }
 
 type IOCEntry struct {

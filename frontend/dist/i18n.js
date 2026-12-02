@@ -241,7 +241,7 @@ Pivot / 隧道（仅限会话）：
   jobs kill <id>           kill a listener/job
   operators | players      list operators
   loot [rm <id> | rename <id> <name> | fetch <id>]   list / remove / rename / view loot
-  hosts [rm <id> | ioc-rm <ioc-id>]     list / remove hosts / remove host IOC
+  hosts [rm <id> | iocs <host-id> | ioc-rm <ioc-id>]   list / inspect / remove hosts and host IOCs
   creds [add <u> <p> | rm <id>]   list / add / remove credentials
   builds                   list implant builds
   regenerate <name>        re-download a previous build
@@ -290,7 +290,7 @@ Pivot / 隧道（仅限会话）：
   jobs kill <id>           终止监听器/作业
   operators | players      列出操作员
   loot [rm <id> | rename <id> <name> | fetch <id>]   列出 / 删除 / 重命名 / 查看战利品
-  hosts [rm <id> | ioc-rm <ioc-id>]     列出 / 删除主机 / 删除主机 IOC
+  hosts [rm <id> | iocs <host-id> | ioc-rm <ioc-id>]   列出 / 查看 / 删除主机和主机 IOC
   creds [add <u> <p> | rm <id>]   列出 / 添加 / 删除凭据
   builds                   列出植入体构建
   regenerate <name>        重新下载以前的构建
@@ -904,6 +904,14 @@ Pivot / 隧道（仅限会话）：
     'Use: services detail|start|stop|remove <name>': '使用：services detail|start|stop|remove <name>',
     'Remove Service': '移除服务',
     'Remove': '移除',
+    'Path — SHA-256': '路径 — SHA-256',
+    'No IOCs tracked on host': '该主机暂无 IOC',
+    'no IOCs tracked on host': '该主机暂无 IOC',
+    'Remove IOC': '移除 IOC',
+    'IOC removed': 'IOC 已移除',
+    'Delete Host': '删除主机',
+    'Host deleted': '主机已删除',
+    'usage: hosts iocs <host-id>': '用法：hosts iocs <host-id>',
     '[*] querying tracked background execute children...': '[*] 正在查询后台 execute 跟踪的子进程…',
     '[*] no tracked background execute children': '[*] 没有后台 execute 跟踪的子进程',
     '[!] services requires an interactive session (not a beacon)': '[!] services 需要交互式会话（不支持 beacon）',
@@ -1612,6 +1620,10 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^load error: (?<error>[\s\S]*)$/, translation: '加载错误：{error}' },
     { pattern: /^Loot download failed: (?<error>[\s\S]*)$/, translation: '战利品下载失败：{error}' },
     { pattern: /^Delete loot (?<name>[\s\S]*)\?$/, translation: '删除战利品 {name}？' },
+    { pattern: /^IOCs \((?<count>\d+)\)$/, translation: 'IOC（{count}）' },
+    { pattern: /^Remove IOC from (?<host>[\s\S]*)\?$/, translation: '从 {host} 移除 IOC？' },
+    { pattern: /^Delete host (?<host>[\s\S]*)\?$/, translation: '删除主机 {host}？' },
+    { pattern: /^no host matches (?<id>[\s\S]*)$/, translation: '没有匹配的主机 {id}' },
     { pattern: /^Saved to (?<path>.*)$/, translation: '已保存到 {path}' },
     { pattern: /^Read — (?<name>[\s\S]*)$/, translation: '读取 — {name}' },
     { pattern: /^Content served by (?<name>[\s\S]*)$/, translation: '{name} 提供的内容' },
