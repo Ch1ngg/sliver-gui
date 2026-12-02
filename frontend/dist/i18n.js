@@ -55,7 +55,7 @@ Core commands (session & beacon):
   getprivs                   Token privileges (Windows)
   procdump <pid>             Dump process memory
   kill <pid>                 Terminate a remote process
-  loot [add <file>|rm <id>]  Save a target file to the shared loot store / list
+  loot [add <file>|fetch <id>|rename <id> <name>|rm <id>]  Manage the shared loot store
 
   chmod <path> <mode>        Change file mode (e.g. 0755)
   chown <path> <uid> <gid>   Change file owner
@@ -161,7 +161,7 @@ Scripts (session & beacon — auto-generate + deploy):
   getprivs                   令牌权限（Windows）
   procdump <pid>             转储进程内存
   kill <pid>                 终止远程进程
-  loot [add <file>|rm <id>]  将目标文件保存到共享战利品库 / 列出条目
+  loot [add <file>|fetch <id>|rename <id> <name>|rm <id>]  管理共享战利品库
 
   chmod <path> <mode>        更改文件权限（例如 0755）
   chown <path> <uid> <gid>   更改文件所有者
@@ -240,7 +240,7 @@ Pivot / 隧道（仅限会话）：
   jobs | listeners         list active listeners
   jobs kill <id>           kill a listener/job
   operators | players      list operators
-  loot [rm <id> | rename <id> <name>]   list / remove / rename loot
+  loot [rm <id> | rename <id> <name> | fetch <id>]   list / remove / rename / view loot
   hosts [rm <id> | ioc-rm <ioc-id>]     list / remove hosts / remove host IOC
   creds [add <u> <p> | rm <id>]   list / add / remove credentials
   builds                   list implant builds
@@ -289,7 +289,7 @@ Pivot / 隧道（仅限会话）：
   jobs | listeners         列出活动监听器
   jobs kill <id>           终止监听器/作业
   operators | players      列出操作员
-  loot [rm <id> | rename <id> <name>]   列出 / 删除 / 重命名战利品
+  loot [rm <id> | rename <id> <name> | fetch <id>]   列出 / 删除 / 重命名 / 查看战利品
   hosts [rm <id> | ioc-rm <ioc-id>]     列出 / 删除主机 / 删除主机 IOC
   creds [add <u> <p> | rm <id>]   列出 / 添加 / 删除凭据
   builds                   列出植入体构建
@@ -1001,6 +1001,7 @@ Pivot / 隧道（仅限会话）：
     'no active jobs': '没有活动作业',
     'no operators': '没有操作员',
     'usage: loot rename <id> <new-name>': '用法：loot rename <id> <new-name>',
+    'usage: loot fetch <id>': '用法：loot fetch <id>',
     '[+] loot renamed': '[+] 战利品已重命名',
     'loot store empty': '战利品库为空',
     'no builds': '没有构建',
@@ -1166,6 +1167,13 @@ Pivot / 隧道（仅限会话）：
     'Loading…': '正在加载…',
     'No loot.': '暂无战利品。',
     'Download': '下载',
+    'Fetch': '查看',
+    'Rename Loot': '重命名战利品',
+    'New loot name:': '新战利品名称：',
+    'Loot name cannot be empty': '战利品名称不能为空',
+    'Loot renamed': '战利品已重命名',
+    'Loot deleted': '战利品已删除',
+    'Delete Loot': '删除战利品',
     'Del': '删除',
     'Add Credential': '添加凭据',
     'Username': '用户名',
@@ -1603,6 +1611,7 @@ Pivot / 隧道（仅限会话）：
     { pattern: /^HTTP C2 Profile(?: — (?<name>.*))?$/, translation: match => `HTTP C2 配置${match.groups.name == null ? '' : ' — ' + match.groups.name}` },
     { pattern: /^load error: (?<error>[\s\S]*)$/, translation: '加载错误：{error}' },
     { pattern: /^Loot download failed: (?<error>[\s\S]*)$/, translation: '战利品下载失败：{error}' },
+    { pattern: /^Delete loot (?<name>[\s\S]*)\?$/, translation: '删除战利品 {name}？' },
     { pattern: /^Saved to (?<path>.*)$/, translation: '已保存到 {path}' },
     { pattern: /^Read — (?<name>[\s\S]*)$/, translation: '读取 — {name}' },
     { pattern: /^Content served by (?<name>[\s\S]*)$/, translation: '{name} 提供的内容' },

@@ -276,6 +276,17 @@ type ExecuteChildView struct {
 	Error    string   `json:"error,omitempty"`
 }
 
+type LootContentView struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	FileName  string `json:"fileName"`
+	Type      string `json:"type"`
+	Size      int64  `json:"size"`
+	Text      string `json:"text"`
+	Binary    bool   `json:"binary"`
+	Truncated bool   `json:"truncated"`
+}
+
 type HTTPC2View struct {
 	Name    string `json:"name"`
 	ID      string `json:"id"`

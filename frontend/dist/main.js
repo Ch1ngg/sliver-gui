@@ -1199,7 +1199,7 @@ Core commands (session & beacon):
   getprivs                   Token privileges (Windows)
   procdump <pid>             Dump process memory
   kill <pid>                 Terminate a remote process
-  loot [add <file>|rm <id>]  Save a target file to the shared loot store / list
+  loot [add <file>|fetch <id>|rename <id> <name>|rm <id>]  Manage the shared loot store
 
   chmod <path> <mode>        Change file mode (e.g. 0755)
   chown <path> <uid> <gid>   Change file owner
@@ -1694,6 +1694,8 @@ async function dispatchCmd(kind, id, raw) {
         return appendOut(id, err ? `[error] ${err}` : `[+] added ${args[1]} to the shared loot store`, err?'err':'ok');
       }
       if (sub === 'rm') { await App().DeleteLoot(args[1]); return appendOut(id, `[+] loot ${args[1]} removed`, 'ok'); }
+      if (sub === 'rename') { if (args.length < 3) return appendOut(id, 'usage: loot rename <id> <new-name>', 'err'); const err = await App().RenameLoot(args[1], args.slice(2).join(' ')).then(() => null).catch(e => String(e)); return appendOut(id, err ? `[error] ${err}` : '[+] loot renamed', err ? 'err' : 'ok'); }
+      if (sub === 'fetch') { if (!args[1]) return appendOut(id, 'usage: loot fetch <id>', 'err'); const item = await App().FetchLoot(args[1]).catch(e => { appendOut(id, `[error] ${e}`, 'err'); return null; }); if (item) appendOut(id, formatLootPreview(item), 'out', true); return; }
       const loot = await App().GetLoot().catch(() => []);
       if (!loot.length) return appendOut(id, '[*] loot store is empty (use: loot add <remote_path>)', 'info');
       let out = 'ID            TYPE        NAME\n';
@@ -2982,7 +2984,7 @@ const SERVER_HELP = `Server console — runs teamserver commands (NOT on a targe
   jobs | listeners         list active listeners
   jobs kill <id>           kill a listener/job
   operators | players      list operators
-  loot [rm <id> | rename <id> <name>]   list / remove / rename loot
+  loot [rm <id> | rename <id> <name> | fetch <id>]   list / remove / rename / view loot
   hosts [rm <id> | ioc-rm <ioc-id>]     list / remove hosts / remove host IOC
   creds [add <u> <p> | rm <id>]   list / add / remove credentials
   builds                   list implant builds
@@ -3045,9 +3047,10 @@ function pinServerConsole() {
   });
   activateTab(id);
 }
-function appendServer(text, cls) {
+function appendServer(text, cls, raw = false) {
   const o = document.getElementById('sc-out'); if (!o) return;
   const s = document.createElement('span'); s.className = cls || 'out'; s.textContent = text + '\n';
+  if (raw) s.dataset.noI18n = '';
   o.appendChild(s); o.scrollTop = o.scrollHeight;
 }
 function appendPivotGraph(graph) {
@@ -3106,6 +3109,7 @@ async function runServerCmd(raw) {
       case 'loot': {
         if (args[0] === 'rm') { await App().DeleteLoot(args[1]); return appendServer(`[+] loot ${args[1]} removed`, 'ok'); }
         if (args[0] === 'rename') { if (args.length < 3) return appendServer('usage: loot rename <id> <new-name>', 'err'); await App().RenameLoot(args[1], args.slice(2).join(' ')); return appendServer('[+] loot renamed', 'ok'); }
+        if (args[0] === 'fetch') { if (!args[1]) return appendServer('usage: loot fetch <id>', 'err'); const item = await App().FetchLoot(args[1]); return appendServer(formatLootPreview(item), 'out', true); }
         const l = await App().GetLoot(); if (!l.length) return appendServer('loot store empty', 'info');
         return appendServer(l.map(x => `${x.id.slice(0,12)}  ${(x.type||'').padEnd(10)} ${x.name}`).join('\n'), 'out');
       }
@@ -3290,17 +3294,103 @@ async function openOperatorsPanel() {
   openViewPanel('_operators', 'Operators', `<div style="overflow:auto;flex:1">${rows}</div>`);
 }
 
+function formatLootPreview(loot) {
+  const title = `${loot.fileName || loot.name || loot.id} — ${loot.type || 'unknown'} — ${fmtSize(loot.size)}`;
+  if (loot.binary) return `${title}\n<${loot.size} bytes of binary data — use Download to save it.>`;
+  let text = `${title}\n\n${loot.text || ''}`;
+  if (loot.truncated) text += '\n\n[preview truncated to 2 MiB — use Download for the complete file]';
+  return text;
+}
+
 function openLootPanel() {
-  openViewPanel('_loot', 'Loot', `<div style="overflow:auto;flex:1" id="loot-list"><div style="padding:10px;color:var(--muted)">Loading...</div></div>`);
+  openViewPanel('_loot', 'Loot', `<div style="overflow:auto;flex:1" id="loot-list"><div style="padding:10px;color:var(--muted)">Loading...</div></div><pre id="loot-preview" class="loot-preview" data-no-i18n hidden></pre>`);
   refreshLootList();
 }
 
 async function refreshLootList() {
-  const el = document.getElementById('loot-list'); if (!el) return;
-  const loot = await App().GetLoot().catch(() => []);
+  const el = document.getElementById('loot-list');
+  if (!el) return;
+  let loot;
+  try { loot = await App().GetLoot(); }
+  catch (e) { el.innerHTML = ''; const error = document.createElement('div'); error.style.cssText = 'padding:10px;color:var(--accent)'; error.textContent = String(e); el.appendChild(error); return; }
   if (!loot?.length) { el.innerHTML = '<div style="padding:10px;color:var(--muted)">No loot.</div>'; return; }
-  el.innerHTML = loot.map(l => `<div style="padding:4px 10px;font-size:12.5px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--border)"><span style="flex:1" data-no-i18n>${esc(l.name)}</span><span style="color:var(--muted)" data-no-i18n>${esc(l.type)}</span><span style="color:var(--muted);font-family:var(--mono)" data-no-i18n>${esc(l.id.slice(0,10))}</span><button class="btn small" onclick="lootDownload('${esc(l.id)}')">Download</button><button class="btn small danger" onclick="App().DeleteLoot('${esc(l.id)}').then(refreshLootList)">Del</button></div>`).join('');
+  el.innerHTML = '';
+  loot.forEach(item => {
+    const row = document.createElement('div');
+    row.style.cssText = 'padding:5px 10px;font-size:12.5px;display:flex;gap:9px;align-items:center;border-bottom:1px solid var(--border)';
+    const name = document.createElement('span');
+    name.style.cssText = 'flex:1;overflow-wrap:anywhere';
+    name.dataset.noI18n = '';
+    name.textContent = item.name || '(unnamed)';
+    const type = document.createElement('span');
+    type.style.cssText = 'color:var(--muted);font-size:11px';
+    type.dataset.noI18n = '';
+    type.textContent = item.type || '';
+    const id = document.createElement('span');
+    id.style.cssText = 'color:var(--muted);font-family:var(--mono);font-size:10px';
+    id.dataset.noI18n = '';
+    id.textContent = (item.id || '').slice(0, 10);
+    const fetchButton = document.createElement('button');
+    fetchButton.className = 'btn small';
+    fetchButton.type = 'button';
+    fetchButton.textContent = 'Fetch';
+    fetchButton.addEventListener('click', () => lootFetch(item.id));
+    const renameButton = document.createElement('button');
+    renameButton.className = 'btn small';
+    renameButton.type = 'button';
+    renameButton.textContent = 'Rename';
+    renameButton.addEventListener('click', () => lootRename(item.id, item.name));
+    const downloadButton = document.createElement('button');
+    downloadButton.className = 'btn small';
+    downloadButton.type = 'button';
+    downloadButton.textContent = 'Download';
+    downloadButton.addEventListener('click', () => lootDownload(item.id));
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'btn small danger';
+    deleteButton.type = 'button';
+    deleteButton.textContent = 'Delete';
+    deleteButton.addEventListener('click', () => lootDelete(item.id, item.name));
+    row.append(name, type, id, fetchButton, renameButton, downloadButton, deleteButton);
+    el.appendChild(row);
+  });
 }
+
+async function lootFetch(lootID) {
+  const preview = document.getElementById('loot-preview');
+  if (!preview) return;
+  preview.hidden = false;
+  preview.textContent = 'Loading...';
+  try {
+    preview.textContent = formatLootPreview(await App().FetchLoot(lootID));
+  } catch (e) {
+    preview.textContent = '[error] ' + e;
+  }
+}
+
+async function lootRename(lootID, currentName) {
+  const name = await uiPrompt('New loot name:', currentName || '', { title: 'Rename Loot', okLabel: 'Rename' });
+  if (name === null) return;
+  const trimmed = name.trim();
+  if (!trimmed) { toast('err', 'Loot name cannot be empty'); return; }
+  const err = await App().RenameLoot(lootID, trimmed).then(() => null).catch(e => String(e));
+  if (err) { toast('err', err); return; }
+  toast('ok', 'Loot renamed');
+  const preview = document.getElementById('loot-preview');
+  if (preview) preview.hidden = true;
+  refreshLootList();
+}
+
+async function lootDelete(lootID, name) {
+  const ok = await uiConfirm(`Delete loot ${name || lootID}?`, { title: 'Delete Loot', okLabel: 'Delete', danger: true });
+  if (!ok) return;
+  const err = await App().DeleteLoot(lootID).then(() => null).catch(e => String(e));
+  if (err) { toast('err', err); return; }
+  toast('ok', 'Loot deleted');
+  const preview = document.getElementById('loot-preview');
+  if (preview) preview.hidden = true;
+  refreshLootList();
+}
+
 async function lootDownload(lootID) {
   await languageSynced();
   const r = await App().DownloadLoot(lootID).catch(e => ({ error: String(e) }));

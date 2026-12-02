@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/bishopfox/sliver/protobuf/clientpb"
 	"github.com/bishopfox/sliver/protobuf/commonpb"
@@ -74,6 +76,54 @@ func (a *App) LootFile(sessionID, remotePath string) error {
 		File: &commonpb.File{Name: base, Data: data},
 	})
 	return err
+}
+
+type LootContentView struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	FileName  string `json:"fileName"`
+	Type      string `json:"type"`
+	Size      int64  `json:"size"`
+	Text      string `json:"text"`
+	Binary    bool   `json:"binary"`
+	Truncated bool   `json:"truncated"`
+}
+
+const maxLootPreview = 2 * 1024 * 1024
+
+// FetchLoot returns a loot item's content for preview. Binary content and
+// previews over 2 MiB are not placed in the response; DownloadLoot still saves
+// the complete file.
+func (a *App) FetchLoot(lootID string) (LootContentView, error) {
+	client, err := a.requireClient()
+	if err != nil {
+		return LootContentView{}, err
+	}
+	resp, err := client.RPC.LootContent(a.ctx, &clientpb.Loot{ID: lootID})
+	if err != nil {
+		return LootContentView{}, err
+	}
+	if resp.File == nil {
+		return LootContentView{}, fmt.Errorf("this loot item has no file content")
+	}
+	data := resp.File.Data
+	view := LootContentView{
+		ID:       resp.ID,
+		Name:     resp.Name,
+		FileName: resp.File.Name,
+		Type:     resp.FileType.String(),
+		Size:     int64(len(data)),
+	}
+	if resp.FileType == clientpb.FileType_BINARY || !utf8.Valid(data) {
+		view.Binary = true
+		return view, nil
+	}
+	if len(data) > maxLootPreview {
+		view.Truncated = true
+		data = data[:maxLootPreview]
+	}
+	view.Text = strings.ToValidUTF8(string(data), "\uFFFD")
+	return view, nil
 }
 
 // DownloadLoot fetches a loot item's content from the teamserver and saves it

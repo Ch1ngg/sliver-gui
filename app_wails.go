@@ -145,6 +145,11 @@ func (a *App) GetLoot() ([]LootView, error) {
 	return convertLootViewFromGUISlice(v0), v1
 }
 
+func (a *App) FetchLoot(lootID string) (LootContentView, error) {
+	v0, v1 := a.App.FetchLoot(lootID)
+	return convertLootContentViewFromGUI(v0), v1
+}
+
 func (a *App) GetNetstat(sessionID string) ([]NetstatEntry, error) {
 	v0, v1 := a.App.GetNetstat(sessionID)
 	return convertNetstatEntryFromGUISlice(v0), v1
@@ -879,6 +884,10 @@ func convertCompilerViewFromGUI(v gui.CompilerView) CompilerView {
 
 func convertCredViewFromGUI(v gui.CredView) CredView {
 	return CredView(v)
+}
+
+func convertLootContentViewFromGUI(v gui.LootContentView) LootContentView {
+	return LootContentView(v)
 }
 
 func convertEnvVarFromGUI(v gui.EnvVar) EnvVar {
