@@ -240,6 +240,13 @@ test('complete profile prefill preserves all request options and legacy defaults
   assert.equal(legacy.jitter, 0);
 });
 
+test('Generate renders one HTTP C2 profile selector', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../dist/generate.js'), 'utf8');
+  const definitions = source.match(/(?:field|selectField)\('HTTP C2 profile', 'httpC2Profile'/g) || [];
+  assert.equal(definitions.length, 1);
+  assert.match(source, /selectField\('HTTP C2 profile', 'httpC2Profile'/);
+});
+
 test('Generate owns profile creation and keeps reusable options', () => {
   const generate = fs.readFileSync(path.resolve(__dirname, '../dist/generate.js'), 'utf8');
   assert.match(generate, /'Reusable profile name'/);
