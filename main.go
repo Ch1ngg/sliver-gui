@@ -34,7 +34,8 @@ func main() {
 		},
 		BackgroundColour: &options.RGBA{R: 15, G: 15, B: 20, A: 1},
 		Linux: &linux.Options{
-			Icon: appIcon,
+			Icon:        appIcon,
+			ProgramName: "sliver-gui",
 		},
 		OnStartup:  app.startup,
 		OnShutdown: app.shutdown,

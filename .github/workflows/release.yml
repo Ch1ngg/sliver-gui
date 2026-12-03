@@ -99,7 +99,13 @@ jobs:
           case "$PACKAGE" in
             linux)
               asset="sliver-gui-${NAME}.tar.gz"
-              tar -C build/bin -czf "dist/${asset}" sliver-gui
+              mkdir -p package
+              cp build/bin/sliver-gui package/
+              cp frontend/icons/ICON.png package/sliver-gui.png
+              cp build/linux/sliver-gui.desktop package/
+              cp build/linux/install-desktop.sh package/
+              chmod +x package/sliver-gui package/install-desktop.sh
+              tar -C package -czf "dist/${asset}" .
               ;;
             windows)
               asset="sliver-gui-${NAME}.exe"
