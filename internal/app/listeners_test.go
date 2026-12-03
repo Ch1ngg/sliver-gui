@@ -425,6 +425,32 @@ func TestCertificatePairExpiryAndDisconnectClearSecrets(t *testing.T) {
 	}
 }
 
+func TestListenerC2URLsPrefersListenerDomains(t *testing.T) {
+	jobs := []*clientpb.Job{
+		{Name: "https", Port: 443, Domains: []string{"c2.example.com."}},
+		{Name: "https", Port: 443, Domains: []string{"c2.example.com"}},
+		{Name: "http", Port: 80, Domains: []string{""}},
+		{Name: "mtls", Port: 8888},
+		{Name: "dns", Port: 53, Domains: []string{"dns.example.com."}},
+		{Name: "grpc", Port: 31337},
+	}
+	got := listenerC2URLs(jobs, "203.0.113.9")
+	want := []string{
+		"https://c2.example.com:443",
+		"http://203.0.113.9:80",
+		"mtls://203.0.113.9:8888",
+		"dns://dns.example.com:53",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("listenerC2URLs() = %#v, want %#v", got, want)
+	}
+
+	ipv6 := listenerC2URLs([]*clientpb.Job{{Name: "mtls", Port: 8888}}, "2001:db8::1")
+	if !reflect.DeepEqual(ipv6, []string{"mtls://[2001:db8::1]:8888"}) {
+		t.Fatalf("IPv6 fallback = %#v", ipv6)
+	}
+}
+
 func makeCertificatePair(t *testing.T) ([]byte, []byte) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

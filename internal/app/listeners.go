@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"net/netip"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -404,8 +406,7 @@ func (a *App) ListC2Profiles() ([]C2ProfileView, error) {
 }
 
 // ListenerC2Options returns ready-to-use C2 URLs built from the active listeners,
-// so the Generate form can offer a dropdown that auto-fills a valid C2 URL. The
-// host is taken from the teamserver address the operator connected to.
+// so the Generate form can offer a dropdown that auto-fills a valid C2 URL.
 func (a *App) ListenerC2Options() ([]string, error) {
 	client, err := a.requireClient()
 	if err != nil {
@@ -415,13 +416,21 @@ func (a *App) ListenerC2Options() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	host := client.Config.LHost
+	return listenerC2URLs(resp.Active, client.Config.LHost), nil
+}
+
+// listenerC2URLs derives implant endpoints from listener jobs. HTTP, HTTPS and
+// DNS listeners advertise their configured domain in Job.Domains; use that
+// domain instead of the teamserver address, otherwise generated implants would
+// call back to the operator IP and bypass the listener domain/CDN.
+func listenerC2URLs(jobs []*clientpb.Job, fallbackHost string) []string {
+	fallbackHost = strings.TrimSpace(fallbackHost)
 	out := []string{}
-	for _, j := range resp.Active {
-		// Job.Protocol is the transport ("tcp"/"udp"); the C2 scheme is in
-		// Job.Name ("mtls"/"http"/"https"/"dns"/"wg"). Derive the scheme from the
-		// name and skip non-C2 jobs (e.g. the operator/gRPC listener) so we never
-		// point an implant at the teamserver's operator port.
+	seen := map[string]bool{}
+	for _, j := range jobs {
+		if j == nil {
+			continue
+		}
 		name := strings.ToLower(j.Name)
 		var scheme string
 		switch {
@@ -436,11 +445,28 @@ func (a *App) ListenerC2Options() ([]string, error) {
 		case strings.Contains(name, "wg"), strings.Contains(name, "wireguard"):
 			scheme = "wg"
 		default:
-			continue // not a C2 listener we can build a URL for
+			continue // non-C2 job (e.g. the operator/gRPC listener)
 		}
-		out = append(out, fmt.Sprintf("%s://%s:%d", scheme, host, j.Port))
+		host := fallbackHost
+		if scheme == "http" || scheme == "https" || scheme == "dns" {
+			for _, domain := range j.Domains {
+				if candidate := strings.TrimSuffix(strings.TrimSpace(domain), "."); candidate != "" {
+					host = candidate
+					break
+				}
+			}
+		}
+		if host == "" {
+			continue
+		}
+		endpoint := scheme + "://" + net.JoinHostPort(host, strconv.FormatUint(uint64(j.Port), 10))
+		if seen[endpoint] {
+			continue
+		}
+		seen[endpoint] = true
+		out = append(out, endpoint)
 	}
-	return out, nil
+	return out
 }
 
 // HTTPC2View summarises an HTTP C2 profile.
